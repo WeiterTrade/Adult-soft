@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (!appState.back()) finish()
+                if (appState.lock.locked || !appState.back()) finish()
             }
         })
 
@@ -36,5 +36,6 @@ class MainActivity : ComponentActivity() {
         if (isChangingConfigurations) return
         ActivePlayer.stop?.invoke()
         appState.leavePlayerOnBackground()
+        appState.lock.onBackground()
     }
 }

@@ -80,6 +80,9 @@ fun SettingsScreen(state: AppState) {
             OfflineSettings(state)
         }
 
+        SectionTitle("Пароль на вход")
+        AppLockSettings(state)
+
         SectionTitle("Воспроизведение")
         QualityRow(state)
         ToggleRow(

@@ -91,7 +91,9 @@ fun App(state: AppState) {
                 hPad = if (isPhone) 8.dp else 16.dp,
             )
             CompositionLocalProvider(LocalUi provides metrics, LocalLogo provides platform.logoPainter(), LocalAppState provides state) {
-                if (!state.loggedIn && !state.offlineMode) {
+                if (state.lock.locked) {
+                    com.adultaristocrat.cinema.ui.screens.LockScreen(state)
+                } else if (!state.loggedIn && !state.offlineMode) {
                     LoginScreen(state)
                 } else {
                     Shell(state)

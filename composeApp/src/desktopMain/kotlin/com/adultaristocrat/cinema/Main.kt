@@ -132,6 +132,7 @@ fun main() {
                     override fun windowIconified(e: java.awt.event.WindowEvent?) {
                         ActiveVlc.pause?.invoke()
                         appState.leavePlayerOnBackground()
+                        appState.lock.onBackground()
                     }
                 }
                 window.addWindowListener(l)

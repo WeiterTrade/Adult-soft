@@ -39,6 +39,16 @@ class AppState(val platform: Platform) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val store = platform.store
 
+    /** Пароль на вход в приложение */
+    val lock = AppLock(platform.store)
+
+    /** «Забыли пароль?» — убрать пароль и выйти из аккаунта (войти снова логином кинотеатра) */
+    fun resetAppLock() {
+        lock.removePassword()
+        if (offlineMode) exitOffline()
+        if (loggedIn) logout()
+    }
+
     var loggedIn by mutableStateOf(false)
         private set
 
