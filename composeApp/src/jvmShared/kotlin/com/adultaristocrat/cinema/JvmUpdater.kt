@@ -53,6 +53,8 @@ class JvmUpdater(
         private set
 
     private var readyFile: File? = null
+    /** Почему не удалось проверить — показываем в настройках */
+    @Volatile private var lastError: String? = null
     private var busy = false
 
     private val repo get() = ServerConfig.updateRepo
@@ -84,7 +86,7 @@ class JvmUpdater(
                 if (manual) status = UpdateStatus.Checking
                 val rel = withContext(Dispatchers.IO) { latestRelease() }
                 if (rel == null) {
-                    if (manual) status = UpdateStatus.Failed("Не удалось проверить обновления")
+                    if (manual) status = UpdateStatus.Failed("Не удалось проверить обновления: ${lastError ?: "в названии выпуска нет номера версии"}")
                     return@launch
                 }
                 if (compareVersions(rel.version, currentVersion) <= 0) {
@@ -166,7 +168,15 @@ class JvmUpdater(
     private fun latestRelease(): Release? {
         val c = open("https://api.github.com/repos/$repo/releases/tags/latest", "application/vnd.github+json", true)
         try {
-            if (c.responseCode != 200) return null
+            val code = c.responseCode
+            lastError = when (code) {
+                200 -> null
+                401 -> "ключ обновлений недействителен или истёк (401)"
+                403 -> "GitHub ограничил доступ (403), попробуйте позже"
+                404 -> "нет доступа к $repo или в нём нет выпуска latest (404)"
+                else -> "GitHub ответил $code"
+            }
+            if (code != 200) return null
             val o = json.parseToJsonElement(c.inputStream.bufferedReader().readText()).jsonObject
             val name = (o["name"]?.jsonPrimitive?.contentOrNull ?: "") + " " + (o["body"]?.jsonPrimitive?.contentOrNull ?: "")
             val version = Regex("""\d+\.\d+\.\d+""").find(name)?.value ?: return null
