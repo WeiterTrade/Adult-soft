@@ -191,11 +191,21 @@ fun PersonScreen(state: AppState, route: Route.Person) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             PersonPhoto(model, route, api, Modifier.width(210.dp))
                         }
+                        if (model.links.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            com.adultaristocrat.cinema.ui.SocialIconRow(model.links, { state.platform.openUrl(it.url) }, Modifier.fillMaxWidth())
+                        }
                         Spacer(Modifier.height(16.dp))
                         PersonInfo(state, model, route)
                     } else {
                         Row {
-                            PersonPhoto(model, route, api, Modifier.width(220.dp))
+                            Column(Modifier.width(220.dp)) {
+                                PersonPhoto(model, route, api, Modifier.fillMaxWidth())
+                                if (model.links.isNotEmpty()) {
+                                    Spacer(Modifier.height(12.dp))
+                                    com.adultaristocrat.cinema.ui.SocialIconRow(model.links, { state.platform.openUrl(it.url) }, Modifier.fillMaxWidth())
+                                }
+                            }
                             Spacer(Modifier.width(24.dp))
                             Column(Modifier.weight(1f)) { PersonInfo(state, model, route) }
                         }
@@ -262,23 +272,6 @@ private fun PersonInfo(state: AppState, model: PersonModel, route: Route.Person)
     }
     // Краткая справка из .bio: рост, годы активности, жанры, достижения…
     person?.localFacts?.filter { (k, _) -> !isLinkFact(k) }?.forEach { (k, v) -> InfoLine(k, v) }
-    // Соцсети
-    if (model.links.isNotEmpty()) {
-        Spacer(Modifier.height(10.dp))
-        Text("Соцсети", style = MaterialTheme.typography.titleMedium, color = AA.Text)
-        Spacer(Modifier.height(6.dp))
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-        ) {
-            model.links.forEach { l ->
-                com.adultaristocrat.cinema.ui.AAChip(
-                    l.network + "  " + l.handle, false, { state.platform.openUrl(l.url) },
-                    icon = androidx.compose.material.icons.Icons.Rounded.Link,
-                )
-            }
-        }
-    }
     val bio = person?.overview?.replace(Regex("<[^>]*>"), "")?.trim()
     if (!bio.isNullOrEmpty()) {
         Spacer(Modifier.height(12.dp))
