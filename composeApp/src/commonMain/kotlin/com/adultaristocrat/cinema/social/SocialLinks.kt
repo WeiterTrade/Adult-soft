@@ -214,6 +214,38 @@ class SocialLinksService(private val store: KeyValueStore, private val nowMs: ()
         return out
     }
 
+    // ---------------- TMDB ----------------
+
+    private suspend fun match(p: PersonClues): String? {
+        val names = (listOf(p.name) + p.altNames).map { norm(it) }.filter { it.isNotEmpty() }.toSet()
+        val found = get("/search/person", "query" to p.name, "include_adult" to "true")
+            ?.get("results")?.jsonArray?.toList().orEmpty()
+            .map { it.jsonObject }
+            .filter { r -> norm(r.str("name") ?: "") in names }
+            .take(6)
+        if (found.isEmpty()) return null
+        val ours = p.birthDate?.trim()?.takeIf { it.isNotEmpty() }
+        val good = mutableListOf<JsonObject>()
+        for (r in found) {
+            val id = r["id"]?.jsonPrimitive?.intOrNull ?: continue
+            val d = get("/person/$id") ?: continue
+            val death = d.str("deathday")
+            if (!p.deceased && !death.isNullOrBlank()) continue // у нас жива, там умерла — другой человек
+            val birth = d.str("birthday")
+            if (ours != null) {
+                if (birth.isNullOrBlank()) continue
+                val same = if (ours.length >= 10) birth.take(10) == ours.take(10) else birth.take(4) == ours.take(4)
+                if (!same) continue
+                return id.toString() // дата рождения совпала — уверены
+            }
+            good += d
+        }
+        if (ours != null) return null
+        // Даты рождения нет — только если кандидат единственный и это актриса фильмов для взрослых
+        val adult = good.filter { it["adult"]?.jsonPrimitive?.booleanOrNull == true }
+        return if (good.size == 1 && adult.size == 1) adult[0]["id"]?.jsonPrimitive?.intOrNull?.toString() else null
+    }
+
     private fun links(d: JsonObject): List<SocialLink> {
         val ext = d["external_ids"]?.jsonObject ?: JsonObject(emptyMap())
         val out = mutableListOf<SocialLink>()
