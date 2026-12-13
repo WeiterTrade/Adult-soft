@@ -220,6 +220,15 @@ class AppState(val platform: Platform) {
     var quality by mutableStateOf(Quality.of(store.get(K_QUALITY)))
         private set
 
+    /** Вид главной: false — классический, true — «Каталог» (жанры сбоку, карточки с описанием) */
+    var catalogLayout by mutableStateOf(store.get(K_LAYOUT) == "catalog")
+        private set
+
+    fun updateCatalogLayout(v: Boolean) {
+        catalogLayout = v
+        store.put(K_LAYOUT, if (v) "catalog" else "classic")
+    }
+
     fun updateQuality(q: Quality) {
         quality = q
         store.put(K_QUALITY, q.name)
@@ -353,5 +362,6 @@ class AppState(val platform: Platform) {
         private const val K_AUTO_NEXT = "autoNext"
         private const val K_DIRECT_PLAY = "directPlay"
         private const val K_QUALITY = "quality"
+        private const val K_LAYOUT = "layout"
     }
 }

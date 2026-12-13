@@ -121,7 +121,6 @@ class SocialLinksService(private val store: KeyValueStore, private val nowMs: ()
         add("YouTube", ext.str("youtube_id"), { "https://www.youtube.com/@$it" })
         add("Facebook", ext.str("facebook_id"), { "https://facebook.com/$it" }, { it })
         d.str("homepage")?.takeIf { it.startsWith("http") }?.let { out += SocialLink(networkOf(it), it, it.substringAfter("://").removePrefix("www.").trimEnd('/')) }
-        add("IMDb", ext.str("imdb_id"), { "https://www.imdb.com/name/$it/" }, { it })
         return out.distinctBy { it.url }
     }
 
