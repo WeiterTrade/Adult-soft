@@ -286,10 +286,12 @@ jobs:
           ls dist/* > /dev/null 2>&1 || { echo "Нет собранных файлов"; exit 0; }
           ls -la dist
           gh release delete latest --yes || true
-          gh release create latest dist/* \
-            --title "Свежая сборка ${APP_VERSION}" \
-            --notes "Автоматическая сборка из ветки ${GITHUB_REF_NAME}, коммит ${GITHUB_SHA::7}. APK: AdultAristocrat-android.apk" \
-            --prerelease
+          V="${APP_VERSION#v}"
+          sed "s/{VERSION}/$V/g" packaging/release/public.md > "$RUNNER_TEMP/notes.md"
+          mapfile -t FILES < <(bash scripts/release-assets.sh dist)
+          gh release create latest "${FILES[@]}" \
+            --title "Adult Aristocrat $V" \
+            --notes-file "$RUNNER_TEMP/notes.md"
 
   release:
     name: Публикация релиза
@@ -316,6 +318,8 @@ jobs:
     env:
       RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
     steps:
+      - uses: actions/checkout@v4
+        if: env.JELLYFIN_SERVER != '' && env.RELEASES_TOKEN != '' && env.RELEASES_REPO != ''
       - uses: actions/download-artifact@v4
         if: env.JELLYFIN_SERVER != '' && env.RELEASES_TOKEN != '' && env.RELEASES_REPO != ''
         with:
@@ -330,6 +334,9 @@ jobs:
           ls dist/* > /dev/null 2>&1 || { echo "Нет приватных файлов"; exit 0; }
           ls -la dist
           gh release delete latest --repo "$RELEASES_REPO" --yes --cleanup-tag || true
-          gh release create latest dist/* --repo "$RELEASES_REPO" \
-            --title "Сборка ${APP_VERSION#v}" \
-            --notes "Версия ${APP_VERSION#v}. Приложение обновляется само."
+          V="${APP_VERSION#v}"
+          sed "s/{VERSION}/$V/g" packaging/release/private.md > "$RUNNER_TEMP/notes.md"
+          mapfile -t FILES < <(bash scripts/release-assets.sh dist)
+          gh release create latest "${FILES[@]}" --repo "$RELEASES_REPO" \
+            --title "Adult Aristocrat $V — приватная сборка" \
+            --notes-file "$RUNNER_TEMP/notes.md"
