@@ -87,6 +87,58 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"; 
 [Run]
 #ifdef Win7
 Filename: "{#Win7Exe}"; Parameters: "{#Win7Args}"; WorkingDir: "{app}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
+; Автообновление (тихая установка из программы) — сразу запускаем новую версию
+Filename: "{#Win7Exe}"; Parameters: "{#Win7Args}"; WorkingDir: "{app}"; Flags: nowait; Check: WizardSilent
 #else
 Filename: "{app}\AdultAristocrat.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
+; Автообновление (тихая установка из программы) — сразу запускаем новую версию
+Filename: "{app}\AdultAristocrat.exe"; WorkingDir: "{app}"; Flags: nowait; Check: WizardSilent
 #endif
+
+[Code]
+// Личный установщик: программа дописывает в конец этого файла настройки (адрес сервера).
+// Формат хвоста: <JSON><длина JSON 8 цифр>AA-SERVER-PAYLD!
+// При установке сохраняем их в {app}\server.cfg — программа прочитает адрес оттуда.
+function ReadServerPayload(): AnsiString;
+var
+  Stream: TFileStream;
+  Buf: AnsiString;
+  Size: Int64;
+  Len: Integer;
+begin
+  Result := '';
+  try
+    Stream := TFileStream.Create(ExpandConstant('{srcexe}'), fmOpenRead or fmShareDenyNone);
+    try
+      Size := Stream.Size;
+      if Size < 24 then Exit;
+      SetLength(Buf, 24);
+      Stream.Seek(Size - 24, soFromBeginning);
+      Stream.ReadBuffer(Buf, 24);
+      if Copy(Buf, 9, 16) <> 'AA-SERVER-PAYLD!' then Exit;
+      Len := StrToIntDef(Copy(Buf, 1, 8), 0);
+      if (Len <= 0) or (Len > 4000) or (Len > Size - 24) then Exit;
+      SetLength(Buf, Len);
+      Stream.Seek(Size - 24 - Len, soFromBeginning);
+      Stream.ReadBuffer(Buf, Len);
+      Result := Buf;
+    finally
+      Stream.Free;
+    end;
+  except
+    Result := '';
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  S: AnsiString;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    S := ReadServerPayload();
+    if S <> '' then
+      SaveStringToFile(ExpandConstant('{app}\server.cfg'), S, False);
+  end;
+end;
+

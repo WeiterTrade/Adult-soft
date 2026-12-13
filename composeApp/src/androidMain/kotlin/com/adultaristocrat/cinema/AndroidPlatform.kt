@@ -67,6 +67,11 @@ class AndroidPlatform(private val activity: Activity) : Platform {
 
     override fun prepareNewYearNotification() = NewYearAndroid.prepare(activity)
 
+    /** Вшитые настройки (адрес сервера) — в блоке подписи своего APK */
+    override fun embeddedConfig(): String? = ApkPayload.read(java.io.File(activity.applicationInfo.sourceDir))
+
+    override val updater: Updater? by lazy { JvmUpdater(appVersion, AndroidUpdateHooks(activity)) }
+
     override val deviceName: String =
         (if (isTv) "Android TV " else "Android ") + (Build.MODEL ?: "")
 

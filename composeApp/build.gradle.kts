@@ -16,13 +16,16 @@ val appVersionCode: Int = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 // Секреты сборки (ключ TMDB) — из переменной окружения / секрета GitHub, в репозиторий не попадают
 val secretsDir = layout.buildDirectory.dir("generated/secrets/kotlin").get().asFile
 run {
-    fun secret(name: String) = (System.getenv(name) ?: "").filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
+    fun secret(name: String) = (System.getenv(name) ?: "").filter { it.isLetterOrDigit() || it in "._-/" }
     val f = secretsDir.resolve("com/adultaristocrat/cinema/BuildSecrets.kt")
     f.parentFile.mkdirs()
     f.writeText(
         "package com.adultaristocrat.cinema\n\ninternal object BuildSecrets {\n" +
             "    const val TMDB_API_KEY = \"${secret("TMDB_API_KEY")}\"\n" +
             "    const val STASHDB_API_KEY = \"${secret("STASHDB_API_KEY")}\"\n" +
+            // Откуда общая сборка берёт обновления: релизы этого же репозитория (owner/repo)
+            "    const val PUBLIC_UPDATE_REPO = \"${secret("GITHUB_REPOSITORY")}\"\n" +
+            "    const val APP_VERSION = \"$appVersion\"\n" +
             "}\n"
     )
 }
@@ -92,10 +95,23 @@ android {
     // Для публичного распространения замените ключ и пароли (см. README).
     signingConfigs {
         create("release") {
-            storeFile = file("keystore/release.jks")
-            storePassword = "aristocrat"
-            keyAlias = "aa"
-            keyPassword = "aristocrat"
+            // Ключ подписи берётся из секретов GitHub (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD),
+            // чтобы его не было в открытом репозитории. Если секретов нет — из файла keystore/release.jks (как раньше).
+            val b64 = System.getenv("KEYSTORE_BASE64").orEmpty().filter { !it.isWhitespace() }
+            if (b64.isNotEmpty()) {
+                val ks = layout.buildDirectory.file("keystore/release.jks").get().asFile
+                ks.parentFile.mkdirs()
+                ks.writeBytes(java.util.Base64.getDecoder().decode(b64))
+                storeFile = ks
+                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("KEY_ALIAS") ?: "aa"
+                keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD") ?: ""
+            } else {
+                storeFile = file("keystore/release.jks")
+                storePassword = "aristocrat"
+                keyAlias = "aa"
+                keyPassword = "aristocrat"
+            }
         }
     }
 

@@ -5,15 +5,17 @@ package com.adultaristocrat.cinema
  */
 object AppConfig {
     const val APP_NAME = "Adult Aristocrat"
-    const val VERSION = "1.0.0"
+    /** Версия сборки (1.0.<номер сборки на GitHub>) */
+    const val VERSION = BuildSecrets.APP_VERSION
 
     /**
-     * Адрес вашего кинотеатра (Jellyfin). Приложение привязано к нему намертво:
-     * пользователь видит только логин и пароль, никаких «серверов».
-     * Пример: "https://kino.example.ru" или "http://123.45.67.89:8096".
-     * Если оставить пустым — на экране входа появится поле адреса (режим для отладки).
+     * Адрес кинотеатра (Jellyfin). В исходном коде адреса НЕТ:
+     *  • общая сборка при первом входе просит адрес сервера;
+     *  • сборка «со своим сервером» (установщик, созданный приложением, или приватная сборка из CI)
+     *    несёт адрес внутри файла установки — тогда поле адреса не показывается.
+     * См. ServerConfig.
      */
-    const val SERVER_URL = "http://185.73.126.250:8096"
+    val SERVER_URL: String get() = ServerConfig.lockedServer
 
     val isServerLocked: Boolean get() = SERVER_URL.isNotBlank()
 

@@ -8,3 +8,4 @@ local.properties
 .kotlin/
 captures/
 composeApp/desktopResources/windows/vlc/
+composeApp/desktopResources/common/server.cfg

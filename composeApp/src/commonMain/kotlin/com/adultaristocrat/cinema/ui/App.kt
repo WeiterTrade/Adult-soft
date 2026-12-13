@@ -107,6 +107,8 @@ fun App(state: AppState) {
 private fun Shell(state: AppState) {
     Box(Modifier.fillMaxSize()) {
         ShellContent(state)
+        // Автообновление: окно «Установить» и сообщение о личном установщике
+        UpdatePrompts(state)
         // 1 января в 0:00 по местному времени — поздравление поверх всего, даже во время фильма
         state.holiday.greetingYear?.let { year ->
             NewYearGreeting(year) { state.holiday.dismissGreeting() }

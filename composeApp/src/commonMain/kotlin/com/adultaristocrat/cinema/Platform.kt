@@ -85,6 +85,12 @@ interface Platform {
     /** Местные дата и время устройства (часовой пояс человека): год, месяц 1–12, день, час, минута, секунда */
     fun localNow(): IntArray
 
+    /** Вшитые настройки сборки (JSON EmbeddedConfig) из файла установки — см. ServerConfig */
+    fun embeddedConfig(): String? = null
+
+    /** Автообновление и создание личного установщика (null — не поддерживается) */
+    val updater: Updater? get() = null
+
     /** Android: новогоднее поздравление-уведомление в полночь (разрешение и будильник). На ПК ничего не делает. */
     fun prepareNewYearNotification() {}
 

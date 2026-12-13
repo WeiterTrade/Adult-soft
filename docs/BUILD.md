@@ -137,7 +137,7 @@ mkvmerge -o fixed.mkv original.mkv
 ## Настройка под себя
 
 Файл `composeApp/src/commonMain/kotlin/com/adultaristocrat/cinema/AppConfig.kt`:
-- `SERVER_URL` — адрес вашего кинотеатра. Приложение привязано к нему: пользователь видит только логин и пароль.
+- Адреса сервера в коде нет. Он вводится при первом входе или вшивается в установщик (см. README, «Подключение своего сервера»).
 - `LOGO_URL` — логотип.
 
 Цвета задаются в `ui/Theme.kt` (объект `AA`), они взяты из вашего CSS NETFIN.
@@ -145,7 +145,9 @@ mkvmerge -o fixed.mkv original.mkv
 
 ## Безопасность
 
-APK подписывается ключом `composeApp/keystore/release.jks` (пароль `aristocrat`).
+APK подписывается ключом из секретов `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`.
+Если секретов нет — ключом `composeApp/keystore/release.jks` (пароль `aristocrat`). Перед тем как открыть
+репозиторий, перенесите ключ в секреты и удалите файл из репозитория.
 Ключ постоянный, поэтому новые версии ставятся поверх старых без удаления.
 Держите репозиторий приватным. Если ключ нужно сменить, создайте новый командой `keytool`
 и обновите пароли в `composeApp/build.gradle.kts`. Учтите, что после смены ключа приложение

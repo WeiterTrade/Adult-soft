@@ -14,6 +14,17 @@ env:
   # Ключ TMDB для соцсетей актрис (Settings → Secrets and variables → Actions → TMDB_API_KEY)
   TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
   STASHDB_API_KEY: ${{ secrets.STASHDB_API_KEY }}
+  # Ключ подписи APK (если не задан — берётся keystore/release.jks из репозитория)
+  KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+  KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+  KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+  KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+  # Приватная сборка «со своим сервером» (необязательно). Если JELLYFIN_SERVER задан, кроме общей сборки
+  # делается приватная: адрес сервера и источник обновлений вшиваются в готовые файлы (без пересборки)
+  # и выкладываются в отдельный приватный репозиторий RELEASES_REPO.
+  JELLYFIN_SERVER: ${{ secrets.JELLYFIN_SERVER }}
+  RELEASES_REPO: ${{ secrets.RELEASES_REPO }}
+  UPDATE_TOKEN: ${{ secrets.UPDATE_TOKEN }}
   # Тег v1.2.3 → версия 1.2.3, иначе 1.0.<номер сборки> (чтобы установщики обновлялись поверх)
   APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('1.0.{0}', github.run_number) }}
 
@@ -53,8 +64,29 @@ jobs:
           cp uploader/build/outputs/apk/release/*.apk out/AA-Uploader.apk || echo "Загрузчик не собрался"
       - uses: actions/upload-artifact@v4
         with:
-          name: android-apk
+          name: pub-android
           path: out/*.apk
+      - name: Настройки приватной сборки
+        if: env.JELLYFIN_SERVER != ''
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os
+          cfg = {"server": os.environ["JELLYFIN_SERVER"].strip().rstrip("/"),
+                 "updateRepo": os.environ.get("RELEASES_REPO", "").strip(),
+                 "updateToken": os.environ.get("UPDATE_TOKEN", "").strip()}
+          open(os.path.join(os.environ["RUNNER_TEMP"], "payload.json"), "w").write(json.dumps(cfg))
+          PY
+      - name: Приватный APK (адрес сервера внутри, подпись не меняется)
+        if: env.JELLYFIN_SERVER != ''
+        run: |
+          mkdir -p prv
+          python3 scripts/apk_payload.py out/AdultAristocrat-android.apk prv/AdultAristocrat-android.apk "$RUNNER_TEMP/payload.json"
+      - uses: actions/upload-artifact@v4
+        if: env.JELLYFIN_SERVER != ''
+        with:
+          name: prv-android
+          path: prv/*
 
   windows:
     name: Windows 7/10/11
@@ -127,8 +159,43 @@ jobs:
           ls -la "$GITHUB_WORKSPACE/out"
       - uses: actions/upload-artifact@v4
         with:
-          name: windows
+          name: pub-windows
           path: out/*
+      - name: Настройки приватной сборки
+        if: env.JELLYFIN_SERVER != ''
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os
+          cfg = {"server": os.environ["JELLYFIN_SERVER"].strip().rstrip("/"),
+                 "updateRepo": os.environ.get("RELEASES_REPO", "").strip(),
+                 "updateToken": os.environ.get("UPDATE_TOKEN", "").strip()}
+          open(os.path.join(os.environ["RUNNER_TEMP"], "payload.json"), "w").write(json.dumps(cfg))
+          PY
+      - name: Приватные установщики (настройки в конце файла — установщик сам запишет server.cfg)
+        if: env.JELLYFIN_SERVER != ''
+        shell: bash
+        run: |
+          mkdir -p prv
+          for f in out/*-setup.exe; do
+            cp "$f" prv/
+            python - "prv/$(basename "$f")" "$RUNNER_TEMP/payload.json" <<'PY'
+          import sys
+          data = open(sys.argv[2], "rb").read().strip()
+          with open(sys.argv[1], "ab") as f:
+              f.write(data + str(len(data)).zfill(8).encode() + b"AA-SERVER-PAYLD!")
+          PY
+          done
+          APPDIR=composeApp/build/compose/binaries/main/app/AdultAristocrat
+          cp "$RUNNER_TEMP/payload.json" "$APPDIR/server.cfg"
+          cd composeApp/build/compose/binaries/main/app
+          7z a -tzip "$GITHUB_WORKSPACE/prv/AdultAristocrat-${APP_VERSION#v}-windows-portable-win7.zip" AdultAristocrat > /dev/null
+          rm -f AdultAristocrat/server.cfg
+      - uses: actions/upload-artifact@v4
+        if: env.JELLYFIN_SERVER != ''
+        with:
+          name: prv-windows
+          path: prv/*
 
   linux:
     name: Linux (deb + rpm + tar.gz)
@@ -165,8 +232,35 @@ jobs:
           tar -czf "out/AdultAristocrat-${APP_VERSION#v}-linux-x64.tar.gz" -C composeApp/build/compose/binaries/main/app "Adult Aristocrat"
       - uses: actions/upload-artifact@v4
         with:
-          name: linux
+          name: pub-linux
           path: out/*
+      - name: Настройки приватной сборки
+        if: env.JELLYFIN_SERVER != ''
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os
+          cfg = {"server": os.environ["JELLYFIN_SERVER"].strip().rstrip("/"),
+                 "updateRepo": os.environ.get("RELEASES_REPO", "").strip(),
+                 "updateToken": os.environ.get("UPDATE_TOKEN", "").strip()}
+          open(os.path.join(os.environ["RUNNER_TEMP"], "payload.json"), "w").write(json.dumps(cfg))
+          PY
+      - name: Приватные пакеты (server.cfg в ресурсах программы, только упаковка заново)
+        if: env.JELLYFIN_SERVER != ''
+        run: |
+          mkdir -p prv
+          cp "$RUNNER_TEMP/payload.json" composeApp/desktopResources/common/server.cfg
+          rm -rf composeApp/build/compose/binaries/main/deb composeApp/build/compose/binaries/main/rpm composeApp/build/compose/binaries/main/app
+          bash ./gradlew :composeApp:packageDeb :composeApp:packageRpm :composeApp:createDistributable --stacktrace
+          rm -f composeApp/desktopResources/common/server.cfg
+          cp composeApp/build/compose/binaries/main/deb/*.deb prv/
+          cp composeApp/build/compose/binaries/main/rpm/*.rpm prv/
+          tar -czf "prv/AdultAristocrat-${APP_VERSION#v}-linux-x64.tar.gz" -C composeApp/build/compose/binaries/main/app "Adult Aristocrat"
+      - uses: actions/upload-artifact@v4
+        if: env.JELLYFIN_SERVER != ''
+        with:
+          name: prv-linux
+          path: prv/*
 
   latest:
     name: Свежая сборка (прямые ссылки на файлы)
@@ -179,6 +273,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: pub-*
           merge-multiple: true
       - name: Переносим метку latest на эту сборку
         run: |
@@ -205,8 +300,36 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: pub-*
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
           generate_release_notes: true
+
+  private:
+    name: Приватная сборка → репозиторий релизов
+    # Нужны секреты JELLYFIN_SERVER, RELEASES_REPO (owner/repo) и RELEASES_TOKEN (ключ с правом записи в тот репозиторий)
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: [ android, windows, linux ]
+    runs-on: ubuntu-latest
+    env:
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v4
+        if: env.JELLYFIN_SERVER != '' && env.RELEASES_TOKEN != '' && env.RELEASES_REPO != ''
+        with:
+          path: dist
+          pattern: prv-*
+          merge-multiple: true
+      - name: Выпуск «latest» в приватном репозитории
+        if: env.JELLYFIN_SERVER != '' && env.RELEASES_TOKEN != '' && env.RELEASES_REPO != ''
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          ls dist/* > /dev/null 2>&1 || { echo "Нет приватных файлов"; exit 0; }
+          ls -la dist
+          gh release delete latest --repo "$RELEASES_REPO" --yes --cleanup-tag || true
+          gh release create latest dist/* --repo "$RELEASES_REPO" \
+            --title "Сборка ${APP_VERSION#v}" \
+            --notes "Версия ${APP_VERSION#v}. Приложение обновляется само."

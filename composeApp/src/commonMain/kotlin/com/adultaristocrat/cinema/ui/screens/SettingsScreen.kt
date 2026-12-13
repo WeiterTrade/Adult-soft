@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.InstallDesktop
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -78,6 +81,11 @@ fun SettingsScreen(state: AppState) {
         if (state.offline.supported) {
             SectionTitle("Библиотека")
             OfflineSettings(state)
+        }
+
+        state.platform.updater?.let { up ->
+            SectionTitle("Обновления")
+            UpdatesRow(state, up)
         }
 
         SectionTitle("Пароль на вход")
@@ -223,3 +231,45 @@ private fun QuickConnectAuthorize(state: AppState) {
     }
 }
 
+
+/** Версия, проверка обновлений и (в общей сборке) личный установщик со своим сервером */
+@Composable
+private fun UpdatesRow(state: AppState, up: com.adultaristocrat.cinema.Updater) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(Color(0xE0101010))
+            .border(1.dp, AA.BorderDark, RoundedCornerShape(10.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        val st = up.status
+        val text = when (st) {
+            com.adultaristocrat.cinema.UpdateStatus.Idle -> "Установлена версия ${state.platform.appVersion}. Обновления проверяются сами."
+            com.adultaristocrat.cinema.UpdateStatus.Checking -> "Проверяю…"
+            com.adultaristocrat.cinema.UpdateStatus.UpToDate -> "У вас последняя версия (${state.platform.appVersion})"
+            is com.adultaristocrat.cinema.UpdateStatus.Downloading -> "Скачиваю версию ${st.version}… ${st.percent}%"
+            is com.adultaristocrat.cinema.UpdateStatus.Ready -> "Версия ${st.version} скачана и готова к установке"
+            is com.adultaristocrat.cinema.UpdateStatus.Failed -> st.message
+        }
+        Text(text, color = AA.TextDim, style = MaterialTheme.typography.bodyMedium)
+        if (st is com.adultaristocrat.cinema.UpdateStatus.Ready) {
+            AAButton("Установить ${st.version}", androidx.compose.material.icons.Icons.Rounded.SystemUpdate, { up.install() })
+        } else {
+            AAButton("Проверить обновления", androidx.compose.material.icons.Icons.Rounded.Refresh, { up.check(manual = true) }, primary = false)
+        }
+        // Общая сборка: можно сделать установщик, в котором уже вписан ваш сервер — для себя и для друзей
+        if (com.adultaristocrat.cinema.ServerConfig.isPublicBuild && state.lastServer.isNotBlank() && !state.offlineMode) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Установщик с вашим сервером (${state.lastServer}) — на нём сразу будет только вход, без адреса. " +
+                    if (state.platform.isDesktop) "Сохраняется на рабочий стол." else "Сохраняется в «Загрузки».",
+                color = AA.TextDim, style = MaterialTheme.typography.bodySmall,
+            )
+            AAButton(
+                "Создать установщик", androidx.compose.material.icons.Icons.Rounded.InstallDesktop,
+                { up.createPersonalInstaller(state.lastServer) }, primary = false,
+            )
+            up.personalStatus?.let { Text(it, color = AA.Text, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}

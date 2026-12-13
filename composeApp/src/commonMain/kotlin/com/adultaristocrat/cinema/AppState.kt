@@ -35,6 +35,8 @@ sealed class Route {
 enum class TagKind { GENRE, COUNTRY }
 
 class AppState(val platform: Platform) {
+    // Сначала — вшитые настройки сборки (адрес сервера), от них зависит всё остальное
+    private val serverConfigLoaded = ServerConfig.load(platform)
     val api = JellyfinApi(platform.deviceName, platform.deviceId)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -197,6 +199,15 @@ class AppState(val platform: Platform) {
         stack.clear()
         stack.add(tabRoute(AppTab.HOME))
         loggedIn = true
+        // Общая сборка: после первого входа сразу делаем установщик со вшитым адресом этого сервера
+        // (Android — в «Загрузки», ПК — на рабочий стол). Один раз на каждый сервер.
+        if (ServerConfig.isPublicBuild) {
+            val srv = api.baseUrl
+            if (srv.isNotBlank() && store.get(K_PERSONAL) != srv) {
+                store.put(K_PERSONAL, srv)
+                platform.updater?.createPersonalInstaller(srv)
+            }
+        }
     }
 
     fun logout() {
@@ -356,5 +367,6 @@ class AppState(val platform: Platform) {
         private const val K_AUTO_NEXT = "autoNext"
         private const val K_DIRECT_PLAY = "directPlay"
         private const val K_QUALITY = "quality"
+        private const val K_PERSONAL = "personalInstallerFor"
     }
 }

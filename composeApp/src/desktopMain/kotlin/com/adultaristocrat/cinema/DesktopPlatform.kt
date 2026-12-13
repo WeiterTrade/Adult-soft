@@ -47,6 +47,13 @@ class DesktopPlatform(private val windowState: WindowState) : Platform {
 
     override fun localNow(): IntArray = LocalClock.now()
 
+    private val updateHooks = DesktopUpdateHooks()
+
+    /** Вшитые настройки (адрес сервера): server.cfg рядом с программой или в её ресурсах */
+    override fun embeddedConfig(): String? = updateHooks.readEmbedded()
+
+    override val updater: Updater? by lazy { JvmUpdater(appVersion, updateHooks) }
+
     override val deviceName: String = run {
         val os = System.getProperty("os.name") ?: "PC"
         val host = runCatching { InetAddress.getLocalHost().hostName }.getOrNull()
