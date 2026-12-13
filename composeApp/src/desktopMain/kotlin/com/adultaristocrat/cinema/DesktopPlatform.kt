@@ -45,6 +45,8 @@ class DesktopPlatform(private val windowState: WindowState) : Platform {
 
     override fun nowMillis(): Long = System.currentTimeMillis()
 
+    override fun localNow(): IntArray = LocalClock.now()
+
     override val deviceName: String = run {
         val os = System.getProperty("os.name") ?: "PC"
         val host = runCatching { InetAddress.getLocalHost().hostName }.getOrNull()

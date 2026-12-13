@@ -27,6 +27,9 @@ class MainActivity : ComponentActivity() {
         })
 
         setContent { App(appState) }
+
+        // Новый год: будильник на полночь по местному времени и разрешение на уведомления
+        runCatching { platform.prepareNewYearNotification() }
     }
 
     // Свернули приложение (кнопка «Домой», «Недавние», выключили экран) —
@@ -37,5 +40,7 @@ class MainActivity : ComponentActivity() {
         ActivePlayer.stop?.invoke()
         appState.leavePlayerOnBackground()
         appState.lock.onBackground()
+        // Значок с колпаком включается/выключается, пока приложение свёрнуто
+        runCatching { NewYearAndroid.applyIcon(this) }
     }
 }

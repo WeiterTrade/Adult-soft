@@ -80,9 +80,6 @@ fun SettingsScreen(state: AppState) {
             OfflineSettings(state)
         }
 
-        SectionTitle("Внешний вид")
-        LayoutRow(state)
-
         SectionTitle("Пароль на вход")
         AppLockSettings(state)
 
@@ -123,32 +120,6 @@ private fun InfoRow(label: String, value: String) {
     ) {
         Text(label, color = AA.Text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(130.dp))
         Text(value, color = AA.TextDim, modifier = Modifier.weight(1f))
-    }
-}
-
-/** Вид главной страницы: классический или «Каталог» (жанры сбоку, карточки с описанием) */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun LayoutRow(state: AppState) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-            .background(Color(0xE0101010))
-            .border(1.dp, AA.BorderDark, RoundedCornerShape(10.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
-        Text("Вид главной страницы", color = AA.Text, style = MaterialTheme.typography.titleSmall)
-        Text(
-            "«Плитка» — как сейчас: панель кнопок сбоку или снизу. «Каталог» — меню ☰ слева с разделами и жанрами, название раздела вверху; на телефоне фильмы списком; в карточке фильма обложка слева, сведения справа.",
-            color = AA.TextDim, style = MaterialTheme.typography.bodySmall,
-        )
-        Spacer(Modifier.height(8.dp))
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            com.adultaristocrat.cinema.ui.AAChip("Плитка", !state.catalogLayout, { state.updateCatalogLayout(false) })
-            com.adultaristocrat.cinema.ui.AAChip("Каталог", state.catalogLayout, { state.updateCatalogLayout(true) })
-        }
     }
 }
 

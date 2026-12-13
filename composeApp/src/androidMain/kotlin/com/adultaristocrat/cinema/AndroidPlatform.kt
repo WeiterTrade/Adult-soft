@@ -63,6 +63,10 @@ class AndroidPlatform(private val activity: Activity) : Platform {
 
     override fun nowMillis(): Long = System.currentTimeMillis()
 
+    override fun localNow(): IntArray = LocalClock.now()
+
+    override fun prepareNewYearNotification() = NewYearAndroid.prepare(activity)
+
     override val deviceName: String =
         (if (isTv) "Android TV " else "Android ") + (Build.MODEL ?: "")
 

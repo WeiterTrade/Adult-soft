@@ -10,6 +10,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.text.style.TextOverflow
 import com.adultaristocrat.cinema.ui.AA
 import com.adultaristocrat.cinema.ui.aaClickable
@@ -25,13 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.Color
-import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
@@ -149,7 +144,6 @@ class HomeModel(private val state: AppState) {
     fun refreshServerData() {
         facets = null
         index = null
-        sideGenres = null
         if (!state.offlineMode) loadServerData()
     }
 
@@ -157,32 +151,7 @@ class HomeModel(private val state: AppState) {
         if (m == mode) return
         mode = m
         facets = null
-        sideGenres = null
         grid.reload()
-    }
-
-    /** Вид «Каталог»: жанры текущего раздела для боковой панели (null — загружается) */
-    var sideGenres by mutableStateOf<List<String>?>(null)
-    private var genresLoading = false
-
-    fun loadSideGenres() {
-        if (sideGenres != null || genresLoading) return
-        genresLoading = true
-        state.scope.launch {
-            try {
-                val list = runCatching { index() }.getOrDefault(emptyList())
-                var genres = list.flatMap { it.genres }.distinct().sorted()
-                if (genres.isEmpty() && !state.offlineMode) genres = runCatching { api.genres() }.getOrDefault(emptyList())
-                sideGenres = genres
-            } finally {
-                genresLoading = false
-            }
-        }
-    }
-
-    /** Выбор жанра в боковой панели (null — все жанры); остальные условия фильтра сохраняются */
-    fun selectGenre(g: String?) {
-        applyFilter(filter.copy(genres = if (g == null) emptySet() else setOf(g)))
     }
 
     fun openFilter() {
@@ -208,28 +177,13 @@ class HomeModel(private val state: AppState) {
 fun HomeScreen(state: AppState, route: Route.Tab) {
     val model = state.model(route) { HomeModel(state) }
     val ui = LocalUi.current
-    val catalog = state.catalogLayout
-    if (catalog) LaunchedEffect(model.mode, model.sideGenres == null) { model.loadSideGenres() }
-
-    // «Каталог»: разделы и жанры — в выдвижном меню, название раздела — в верхней панели
-    HomeGrid(state, model, sidebar = catalog, modifier = Modifier.fillMaxSize())
-
-    if (model.showFilter) {
-        FilterDialog(model.filter, model.facets) { model.applyFilter(it) }
-    }
-}
-
-@Composable
-private fun HomeGrid(state: AppState, model: HomeModel, sidebar: Boolean, modifier: Modifier) {
-    val ui = LocalUi.current
     val api = state.api
-    val catalog = state.catalogLayout
 
     PagedGrid(
         model = model.grid,
         api = api,
         onItemClick = { state.navigate(Route.Detail(it.id)) },
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         emptyText = when {
             !state.offlineMode -> "Здесь пока пусто"
             state.offline.state.sources.isEmpty() ->
@@ -238,18 +192,30 @@ private fun HomeGrid(state: AppState, model: HomeModel, sidebar: Boolean, modifi
         },
         onRefresh = { model.refreshServerData() },
         header = {
-            if (!sidebar) item(span = { GridItemSpan(maxLineSpan) }, key = "chips") {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "chips") {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Телефон, новогодние праздники: колпак на выбранной кнопке раздела
+                    val hats = ui.isPhone && com.adultaristocrat.cinema.ui.newYearSeason()
                     LazyRow(
                         Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = if (hats) 14.dp else 4.dp, bottom = 4.dp),
                     ) {
                         if (!state.offlineMode) {
-                            item { AAChip("Новые", model.mode == HomeMode.Latest, { model.select(HomeMode.Latest) }) }
-                            item { AAChip("Все", model.mode == HomeMode.All, { model.select(HomeMode.All) }) }
+                            item {
+                                HatChip(hats && model.mode == HomeMode.Latest) {
+                                    AAChip("Новые", model.mode == HomeMode.Latest, { model.select(HomeMode.Latest) })
+                                }
+                            }
+                            item {
+                                HatChip(hats && model.mode == HomeMode.All) {
+                                    AAChip("Все", model.mode == HomeMode.All, { model.select(HomeMode.All) })
+                                }
+                            }
                             items(model.views, key = { it.id }) { v ->
-                                AAChip(v.name ?: "", model.mode == HomeMode.Library(v.id), { model.select(HomeMode.Library(v.id)) })
+                                HatChip(hats && model.mode == HomeMode.Library(v.id)) {
+                                    AAChip(v.name ?: "", model.mode == HomeMode.Library(v.id), { model.select(HomeMode.Library(v.id)) })
+                                }
                             }
                         }
                         if (state.offlineMode && state.offline.hasMovies) {
@@ -315,7 +281,7 @@ private fun HomeGrid(state: AppState, model: HomeModel, sidebar: Boolean, modifi
                     }
                 }
             }
-            if (!sidebar) item(span = { GridItemSpan(maxLineSpan) }, key = "title") {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "title") {
                 val title = when (val m = model.mode) {
                     HomeMode.Latest -> "Новые поступления"
                     HomeMode.All -> "Все фильмы"
@@ -326,6 +292,10 @@ private fun HomeGrid(state: AppState, model: HomeModel, sidebar: Boolean, modifi
             }
         },
     )
+
+    if (model.showFilter) {
+        FilterDialog(model.filter, model.facets) { model.applyFilter(it) }
+    }
 }
 
 /** Кнопка «Сброс» фильтра */
@@ -344,5 +314,23 @@ private fun ResetChip(onReset: () -> Unit) {
         Icon(Icons.Rounded.FilterListOff, null, tint = AA.Text, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text("Сброс", color = AA.Text, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** Кнопка раздела с новогодним колпаком в левом верхнем углу */
+@Composable
+private fun HatChip(show: Boolean, content: @Composable () -> Unit) {
+    if (!show) {
+        content()
+        return
+    }
+    androidx.compose.foundation.layout.Box {
+        content()
+        com.adultaristocrat.cinema.ui.SantaHat(
+            Modifier
+                .offset(x = (-8).dp, y = (-13).dp)
+                .size(width = 36.dp, height = 27.dp)
+                .rotate(-24f),
+        )
     }
 }

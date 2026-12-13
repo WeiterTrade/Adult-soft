@@ -37,6 +37,9 @@ enum class TagKind { GENRE, COUNTRY }
 class AppState(val platform: Platform) {
     val api = JellyfinApi(platform.deviceName, platform.deviceId)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** Новогоднее оформление и поздравление (по местному времени) */
+    val holiday = HolidayState(platform, platform.store, scope)
     private val store = platform.store
 
     /** Соцсети актрис (TMDB) */
@@ -220,15 +223,6 @@ class AppState(val platform: Platform) {
     var quality by mutableStateOf(Quality.of(store.get(K_QUALITY)))
         private set
 
-    /** Вид главной: false — классический, true — «Каталог» (жанры сбоку, карточки с описанием) */
-    var catalogLayout by mutableStateOf(store.get(K_LAYOUT) == "catalog")
-        private set
-
-    fun updateCatalogLayout(v: Boolean) {
-        catalogLayout = v
-        store.put(K_LAYOUT, if (v) "catalog" else "classic")
-    }
-
     fun updateQuality(q: Quality) {
         quality = q
         store.put(K_QUALITY, q.name)
@@ -247,17 +241,6 @@ class AppState(val platform: Platform) {
     // ---------------- Навигация ----------------
 
     private fun tabRoute(tab: AppTab): Route.Tab = tabRoutes.getOrPut(tab) { Route.Tab(tab) }
-
-    /** Экран «Главная» (его модель хранит выбранный раздел и фильтр) */
-    fun homeRoute(): Route.Tab {
-        // На старте «Главная» лежит в стеке, но ещё не в списке вкладок — запоминаем её, чтобы модель была одна
-        val inStack = stack.firstOrNull { it is Route.Tab && it.tab == AppTab.HOME } as? Route.Tab
-        if (inStack != null && tabRoutes[AppTab.HOME] == null) tabRoutes[AppTab.HOME] = inStack
-        return tabRoute(AppTab.HOME)
-    }
-
-    /** Вид «Каталог»: открыто ли выдвижное меню */
-    var drawerOpen by mutableStateOf(false)
 
     val current: Route get() = stack.last()
 
@@ -340,10 +323,6 @@ class AppState(val platform: Platform) {
 
     /** @return false, если дальше назад некуда (можно закрывать приложение) */
     fun back(): Boolean {
-        if (drawerOpen) {
-            drawerOpen = false
-            return true
-        }
         if (!loggedIn && !offlineMode) return false
         if (stack.size > 1) {
             val old = stack.removeAt(stack.lastIndex)
@@ -377,6 +356,5 @@ class AppState(val platform: Platform) {
         private const val K_AUTO_NEXT = "autoNext"
         private const val K_DIRECT_PLAY = "directPlay"
         private const val K_QUALITY = "quality"
-        private const val K_LAYOUT = "layout"
     }
 }

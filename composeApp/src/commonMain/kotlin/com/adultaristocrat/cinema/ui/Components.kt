@@ -393,6 +393,19 @@ fun MessageBox(text: String, modifier: Modifier = Modifier, actionText: String? 
 
 @Composable
 fun Logo(size: Dp, modifier: Modifier = Modifier) {
+    // Новогодние праздники: на логотип надет колпак
+    if (newYearSeason()) {
+        Box(modifier.size(size)) {
+            LogoImage(size, Modifier)
+            HatOverlay(size)
+        }
+        return
+    }
+    LogoImage(size, modifier)
+}
+
+@Composable
+private fun LogoImage(size: Dp, modifier: Modifier) {
     val painter = LocalLogo.current
     if (painter != null) {
         androidx.compose.foundation.Image(

@@ -85,6 +85,12 @@ fun main() {
             Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()
         }
     }.getOrNull()
+    // Новогодний значок окна и панели задач (13 декабря – 15 января)
+    val iconNewYear = runCatching {
+        Thread.currentThread().contextClassLoader.getResourceAsStream("icon_ny.png")?.use {
+            Image.makeFromEncoded(it.readBytes()).toComposeImageBitmap()
+        }
+    }.getOrNull()
 
     application {
         val windowState = rememberWindowState(
@@ -99,7 +105,7 @@ fun main() {
             onCloseRequest = ::exitApplication,
             state = windowState,
             title = AppConfig.APP_NAME,
-            icon = iconBitmap?.let { BitmapPainter(it) },
+            icon = (if (appState.holiday.season) iconNewYear ?: iconBitmap else iconBitmap)?.let { BitmapPainter(it) },
             undecorated = true, // своя шапка вместо рамки Windows
             onPreviewKeyEvent = { e ->
                 if (e.type != KeyEventType.KeyDown) return@Window false
@@ -149,7 +155,7 @@ fun main() {
                     .then(if (fullscreen || platform.isMaximized) Modifier else Modifier.border(1.dp, AA.Border))
             ) {
                 Column(Modifier.fillMaxSize()) {
-                    if (!fullscreen) TitleBar(platform, iconBitmap != null) { exitApplication() }
+                    if (!fullscreen) TitleBar(platform, iconBitmap != null, appState.holiday.season) { exitApplication() }
                     Box(Modifier.weight(1f).fillMaxWidth()) { App(appState) }
                 }
                 if (!fullscreen && !platform.isMaximized) ResizeHandles(windowState)
@@ -160,7 +166,7 @@ fun main() {
 
 /** Шапка окна в стиле приложения: логотип, название, кнопки */
 @Composable
-private fun FrameWindowScope.TitleBar(platform: DesktopPlatform, hasIcon: Boolean, onClose: () -> Unit) {
+private fun FrameWindowScope.TitleBar(platform: DesktopPlatform, hasIcon: Boolean, newYear: Boolean, onClose: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -176,7 +182,10 @@ private fun FrameWindowScope.TitleBar(platform: DesktopPlatform, hasIcon: Boolea
             ) {
                 val logo = platform.logoPainter()
                 if (logo != null) {
-                    androidx.compose.foundation.Image(logo, null, modifier = Modifier.size(30.dp))
+                    Box {
+                        androidx.compose.foundation.Image(logo, null, modifier = Modifier.size(30.dp))
+                        if (newYear) com.adultaristocrat.cinema.ui.HatOverlay(30.dp)
+                    }
                 } else {
                     Box(
                         Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black)

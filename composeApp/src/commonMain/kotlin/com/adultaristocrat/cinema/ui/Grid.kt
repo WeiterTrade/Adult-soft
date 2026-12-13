@@ -171,17 +171,9 @@ fun PagedGrid(
     val touch = !ui.isTv && !ui.isDesktop
     var refreshing by remember(model) { mutableStateOf(false) }
     LaunchedEffect(model, model.loading) { if (!model.loading) refreshing = false }
-    // Вид «Каталог» на телефоне: список строк (обложка слева, текст справа); на ТВ и ПК — сетка обложек
-    val catalog = !wide && ui.isPhone && LocalAppState.current?.catalogLayout == true
     val grid: @Composable () -> Unit = {
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(
-            when {
-                wide -> ui.wideMin
-                catalog -> 300.dp
-                else -> ui.cardMin
-            }
-        ),
+        columns = GridCells.Adaptive(if (wide) ui.wideMin else ui.cardMin),
         state = model.gridState,
         // Пульт: «вверх» с первого ряда фильмов сначала прокручивает к шапке страницы,
         // а не перебрасывает фокус на боковую панель
@@ -212,10 +204,6 @@ fun PagedGrid(
                 .onFocusChanged { if (it.isFocused) model.focusIndex = index }
                 .then(if (index == model.focusIndex) Modifier.focusRequester(requester) else Modifier)
             if (wide) WideCard(item, api, onClick = { onItemClick(item) }, modifier = m.padding(4.dp))
-            else if (catalog) CatalogCard(
-                item, api, onClick = { onItemClick(item) }, modifier = m,
-                onLongClick = onItemLongClick?.let { f -> { f(item) } },
-            )
             else PosterCard(
                 item, api, onClick = { onItemClick(item) }, modifier = m, compact = ui.isPhone,
                 onLongClick = onItemLongClick?.let { f -> { f(item) } },

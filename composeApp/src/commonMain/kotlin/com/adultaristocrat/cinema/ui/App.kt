@@ -107,6 +107,10 @@ fun App(state: AppState) {
 private fun Shell(state: AppState) {
     Box(Modifier.fillMaxSize()) {
         ShellContent(state)
+        // 1 января в 0:00 по местному времени — поздравление поверх всего, даже во время фильма
+        state.holiday.greetingYear?.let { year ->
+            NewYearGreeting(year) { state.holiday.dismissGreeting() }
+        }
         if (state.showDownloads) {
             com.adultaristocrat.cinema.ui.screens.DownloadDialog(state) { state.showDownloads = false }
         }
@@ -131,14 +135,13 @@ private fun ShellContent(state: AppState) {
         key(route) { PlayerScreen(state, route) }
         return
     }
-    if (state.catalogLayout) {
-        // Вид «Каталог»: верхняя панель и выдвижное меню вместо боковой/нижней панели
-        CatalogShell(state, route) { key(route) { RouteContent(state, route) } }
-        return
-    }
     if (ui.isPhone) {
         Box(Modifier.fillMaxSize().statusBarsPadding()) {
-            key(route) { RouteContent(state, route) }
+            Column(Modifier.fillMaxSize()) {
+                // Новый год: еловая ветка с огоньками и поздравительная надпись вверху
+                NewYearTop(state)
+                Box(Modifier.weight(1f).fillMaxWidth()) { key(route) { RouteContent(state, route) } }
+            }
             BottomNav(
                 state.currentTab, state.platform, { state.openTab(it) },
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -152,8 +155,9 @@ private fun ShellContent(state: AppState) {
                 onDownload = if (state.platform.fileStore != null && !state.offlineMode) ({ state.showDownloads = true }) else null,
                 downloading = state.platform.fileStore != null && state.downloads.running,
             ) { state.openTab(it) }
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                key(route) { RouteContent(state, route) }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                NewYearTop(state)
+                Box(Modifier.weight(1f).fillMaxWidth()) { key(route) { RouteContent(state, route) } }
             }
         }
     }
