@@ -25,8 +25,9 @@ object NewYear {
 
     const val GREETING_TITLE = "С Новым годом!"
     fun greetingText(year: Int): String =
-        "Adult Aristocrat поздравляет вас с наступившим $year годом! Пусть он будет щедрым на радость, " +
-            "страсть и уютные вечера. Спасибо, что вы с нами!"
+        "В эту волшебную ночь Adult Aristocrat поднимает бокал за вас! Пусть $year год будет изысканным, " +
+            "как лучшее вино, и щедрым, как королевский пир: на радость, любовь, достаток и вдохновение. " +
+            "Пусть каждый вечер приносит удовольствие, а каждое утро — повод улыбнуться. С Новым годом!"
 }
 
 class HolidayState(private val platform: Platform, private val store: KeyValueStore, scope: CoroutineScope) {
