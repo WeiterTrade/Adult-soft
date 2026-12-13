@@ -1,5 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Base64
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -101,7 +102,7 @@ android {
             if (b64.isNotEmpty()) {
                 val ks = layout.buildDirectory.file("keystore/release.jks").get().asFile
                 ks.parentFile.mkdirs()
-                ks.writeBytes(java.util.Base64.getDecoder().decode(b64))
+                ks.writeBytes(Base64.getDecoder().decode(b64))
                 storeFile = ks
                 storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
                 keyAlias = System.getenv("KEY_ALIAS") ?: "aa"
