@@ -30,4 +30,11 @@ object AppConfig {
 
     /** Сколько элементов грузить за одну страницу сетки */
     const val PAGE_SIZE = 60
+
+    /**
+     * Ключ TMDB (бесплатный, themoviedb.org → Настройки → API) — для соцсетей актрис.
+     * Подставляется при сборке из секрета репозитория GitHub «TMDB_API_KEY»
+     * (Settings → Secrets and variables → Actions). В коде и в репозитории ключа нет.
+     */
+    const val TMDB_API_KEY = BuildSecrets.TMDB_API_KEY
 }

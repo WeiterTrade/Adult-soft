@@ -11,6 +11,8 @@ permissions:
   contents: write
 
 env:
+  # Ключ TMDB для соцсетей актрис (Settings → Secrets and variables → Actions → TMDB_API_KEY)
+  TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
   # Тег v1.2.3 → версия 1.2.3, иначе 1.0.<номер сборки> (чтобы установщики обновлялись поверх)
   APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('1.0.{0}', github.run_number) }}
 
@@ -40,10 +42,14 @@ jobs:
         run: bash scripts/fetch-assets.sh
       - name: Сборка APK
         run: bash ./gradlew :composeApp:assembleRelease --stacktrace
+      - name: Сборка AA Загрузчика (выгрузка архива с телефона)
+        continue-on-error: true
+        run: bash ./gradlew :uploader:assembleRelease --stacktrace
       - name: Переименование
         run: |
           mkdir -p out
           cp composeApp/build/outputs/apk/release/*.apk out/AdultAristocrat-android.apk
+          cp uploader/build/outputs/apk/release/*.apk out/AA-Uploader.apk || echo "Загрузчик не собрался"
       - uses: actions/upload-artifact@v4
         with:
           name: android-apk
@@ -164,7 +170,7 @@ jobs:
   latest:
     name: Свежая сборка (прямые ссылки на файлы)
     # Публикуем даже если какая-то из платформ упала — то, что собралось
-    if: always() && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     needs: [ android, windows, linux ]
     runs-on: ubuntu-latest
     steps:

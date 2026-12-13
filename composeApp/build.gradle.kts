@@ -13,6 +13,15 @@ plugins {
 val appVersion: String = (System.getenv("APP_VERSION") ?: "1.0.0").removePrefix("v")
 val appVersionCode: Int = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
+// Секреты сборки (ключ TMDB) — из переменной окружения / секрета GitHub, в репозиторий не попадают
+val secretsDir = layout.buildDirectory.dir("generated/secrets/kotlin").get().asFile
+run {
+    val key = (System.getenv("TMDB_API_KEY") ?: "").filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
+    val f = secretsDir.resolve("com/adultaristocrat/cinema/BuildSecrets.kt")
+    f.parentFile.mkdirs()
+    f.writeText("package com.adultaristocrat.cinema\n\ninternal object BuildSecrets {\n    const val TMDB_API_KEY = \"$key\"\n}\n")
+}
+
 kotlin {
     androidTarget {
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
@@ -24,6 +33,7 @@ kotlin {
     sourceSets {
         val desktopMain by getting
 
+        commonMain { kotlin.srcDir(secretsDir) }
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)

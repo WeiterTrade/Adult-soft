@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 }
 
 include(":composeApp")
+// Маленькое приложение для телефона: загрузить архив проекта в репозиторий GitHub
+include(":uploader")

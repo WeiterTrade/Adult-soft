@@ -1,5 +1,6 @@
 package com.adultaristocrat.cinema.ui.screens
 
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,9 +80,41 @@ class PersonModel(state: AppState, val personId: String, val name: String) {
         )
     }
 
+    /** Соцсети (вписанные в биографию + найденные на TMDB) */
+    var links by mutableStateOf<List<com.adultaristocrat.cinema.social.SocialLink>>(emptyList())
+
     init {
-        if (offline) person = state.offline.person(personId, name)
-        else state.scope.launch { person = runCatching { api.person(personId) }.getOrNull() }
+        if (offline) {
+            person = state.offline.person(personId, name)
+            loadLinks(state)
+        } else state.scope.launch {
+            person = runCatching { api.person(personId) }.getOrNull()
+            loadLinks(state)
+        }
+    }
+
+    private fun loadLinks(state: AppState) {
+        val p = person ?: return
+        val facts = p.localFacts.ifEmpty { factsFromText(p.overview) }
+        val (manual, tmdbFromBio) = com.adultaristocrat.cinema.social.SocialLinksService.fromFacts(facts)
+        val clues = com.adultaristocrat.cinema.social.PersonClues(
+            name = p.name ?: name,
+            altNames = PeopleIndex.namesFromBio(p.overview) + listOfNotNull(p.originalTitle),
+            birthDate = p.premiereDate?.take(10)?.takeIf { it.firstOrNull()?.isDigit() == true },
+            deceased = !p.endDate.isNullOrBlank(),
+            tmdbId = tmdbFromBio ?: p.providerIds.entries.firstOrNull { it.key.equals("Tmdb", true) }?.value,
+            manual = manual,
+        )
+        links = manual
+        state.scope.launch { links = runCatching { state.social.linksFor(clues) }.getOrDefault(manual) }
+    }
+
+    companion object {
+        /** «* Instagram: …» и т.п. из текста биографии на сервере */
+        fun factsFromText(text: String?): List<Pair<String, String>> =
+            text.orEmpty().lines().mapNotNull { l ->
+                Regex("^\\s*[*\\-•·]\\s*([^:]{2,30}):\\s*(.+)$").find(l)?.let { it.groupValues[1].trim() to it.groupValues[2].trim() }
+            }
     }
 }
 
@@ -199,6 +232,7 @@ private fun PersonPhoto(model: PersonModel, route: Route.Person, api: JellyfinAp
 }
 
 /** Имя, даты, место рождения и биография */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun PersonInfo(state: AppState, model: PersonModel, route: Route.Person) {
     val ui = LocalUi.current
@@ -227,7 +261,24 @@ private fun PersonInfo(state: AppState, model: PersonModel, route: Route.Person)
         InfoLine("Место рождения", text)
     }
     // Краткая справка из .bio: рост, годы активности, жанры, достижения…
-    person?.localFacts?.forEach { (k, v) -> InfoLine(k, v) }
+    person?.localFacts?.filter { (k, _) -> !isLinkFact(k) }?.forEach { (k, v) -> InfoLine(k, v) }
+    // Соцсети
+    if (model.links.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        Text("Соцсети", style = MaterialTheme.typography.titleMedium, color = AA.Text)
+        Spacer(Modifier.height(6.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            model.links.forEach { l ->
+                com.adultaristocrat.cinema.ui.AAChip(
+                    l.network + "  " + l.handle, false, { state.platform.openUrl(l.url) },
+                    icon = androidx.compose.material.icons.Icons.Rounded.Link,
+                )
+            }
+        }
+    }
     val bio = person?.overview?.replace(Regex("<[^>]*>"), "")?.trim()
     if (!bio.isNullOrEmpty()) {
         Spacer(Modifier.height(12.dp))
@@ -276,3 +327,10 @@ private fun InfoLine(label: String, value: String) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
     )
 }
+
+private val LINK_KEYS = setOf(
+    "tmdb", "tmdb id", "instagram", "инстаграм", "x", "twitter", "твиттер", "tiktok", "тикток", "youtube", "ютуб",
+    "facebook", "onlyfans", "fansly", "telegram", "телеграм", "сайт", "website", "соцсеть",
+)
+
+private fun isLinkFact(key: String) = key.lowercase().trim() in LINK_KEYS

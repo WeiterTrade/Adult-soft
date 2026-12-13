@@ -43,6 +43,8 @@ class DesktopPlatform(private val windowState: WindowState) : Platform {
     override val appVersion: String
         get() = System.getProperty("jpackage.app-version")?.takeIf { it.isNotBlank() } ?: AppConfig.VERSION
 
+    override fun nowMillis(): Long = System.currentTimeMillis()
+
     override val deviceName: String = run {
         val os = System.getProperty("os.name") ?: "PC"
         val host = runCatching { InetAddress.getLocalHost().hostName }.getOrNull()

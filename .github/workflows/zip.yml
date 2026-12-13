@@ -1,0 +1,44 @@
+name: Сборка из архива
+# Загрузили на GitHub архив проекта (.zip) — собираем APK прямо из него
+on:
+  push:
+    paths: ['**.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Распаковка архива
+        run: |
+          Z=$(find . -maxdepth 2 -name '*.zip' | head -1)
+          [ -n "$Z" ] || { echo "::error::Нет .zip в репозитории"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/src" && unzip -q "$Z" -d "$RUNNER_TEMP/src"
+          S="$RUNNER_TEMP/src"; [ -f "$S/gradlew" ] || S=$(dirname "$(find "$S" -maxdepth 2 -name gradlew | head -1)")
+          echo "SRC=$S" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Шрифты
+        run: cd "$SRC" && bash scripts/fetch-assets.sh || true
+      - name: Сборка приложения
+        continue-on-error: true
+        run: cd "$SRC" && chmod +x gradlew && ./gradlew :composeApp:assembleRelease --stacktrace
+      - name: Сборка AA Загрузчика
+        run: cd "$SRC" && chmod +x gradlew && ./gradlew :uploader:assembleRelease --stacktrace
+      - name: Публикация (выпуск «latest»)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          cp "$SRC"/composeApp/build/outputs/apk/release/*.apk out/AdultAristocrat-android.apk || true
+          cp "$SRC"/uploader/build/outputs/apk/release/*.apk out/AA-Uploader.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest out/* --target "$GITHUB_SHA" --prerelease \
+            --title "Сборка из архива" --notes "AA-Uploader.apk — загрузчик архивов с телефона; AdultAristocrat-android.apk — приложение."

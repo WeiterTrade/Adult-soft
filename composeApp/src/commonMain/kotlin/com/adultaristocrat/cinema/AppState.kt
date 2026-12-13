@@ -39,6 +39,9 @@ class AppState(val platform: Platform) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val store = platform.store
 
+    /** Соцсети актрис (TMDB) */
+    val social = com.adultaristocrat.cinema.social.SocialLinksService(platform.store) { platform.nowMillis() }
+
     /** Пароль на вход в приложение */
     val lock = AppLock(platform.store)
 

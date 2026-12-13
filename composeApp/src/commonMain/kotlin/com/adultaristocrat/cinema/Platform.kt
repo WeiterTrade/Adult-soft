@@ -77,6 +77,8 @@ interface Platform {
     val store: KeyValueStore
     val fonts: AppFonts
     val currentYear: Int
+    /** Текущее время, мс */
+    fun nowMillis(): Long
     /** Сегодняшняя дата в виде 2026-11-11 */
     val todayIso: String
 

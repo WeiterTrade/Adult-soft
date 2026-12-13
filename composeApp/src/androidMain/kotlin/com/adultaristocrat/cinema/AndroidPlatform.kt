@@ -61,6 +61,8 @@ class AndroidPlatform(private val activity: Activity) : Platform {
         get() = runCatching { activity.packageManager.getPackageInfo(activity.packageName, 0).versionName }.getOrNull()
             ?: AppConfig.VERSION
 
+    override fun nowMillis(): Long = System.currentTimeMillis()
+
     override val deviceName: String =
         (if (isTv) "Android TV " else "Android ") + (Build.MODEL ?: "")
 
