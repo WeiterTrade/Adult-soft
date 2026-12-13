@@ -131,6 +131,11 @@ private fun ShellContent(state: AppState) {
         key(route) { PlayerScreen(state, route) }
         return
     }
+    if (state.catalogLayout) {
+        // Вид «Каталог»: верхняя панель и выдвижное меню вместо боковой/нижней панели
+        CatalogShell(state, route) { key(route) { RouteContent(state, route) } }
+        return
+    }
     if (ui.isPhone) {
         Box(Modifier.fillMaxSize().statusBarsPadding()) {
             key(route) { RouteContent(state, route) }

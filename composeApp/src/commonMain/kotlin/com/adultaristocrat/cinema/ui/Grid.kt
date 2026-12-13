@@ -171,14 +171,14 @@ fun PagedGrid(
     val touch = !ui.isTv && !ui.isDesktop
     var refreshing by remember(model) { mutableStateOf(false) }
     LaunchedEffect(model, model.loading) { if (!model.loading) refreshing = false }
-    // Вид «Каталог»: карточки с обложкой и описанием вместо плитки
-    val catalog = !wide && LocalAppState.current?.catalogLayout == true
+    // Вид «Каталог» на телефоне: список строк (обложка слева, текст справа); на ТВ и ПК — сетка обложек
+    val catalog = !wide && ui.isPhone && LocalAppState.current?.catalogLayout == true
     val grid: @Composable () -> Unit = {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(
             when {
                 wide -> ui.wideMin
-                catalog -> if (ui.isPhone) 300.dp else if (ui.isTv) 400.dp else 440.dp
+                catalog -> 300.dp
                 else -> ui.cardMin
             }
         ),

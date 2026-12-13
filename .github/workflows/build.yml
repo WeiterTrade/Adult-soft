@@ -13,6 +13,7 @@ permissions:
 env:
   # Ключ TMDB для соцсетей актрис (Settings → Secrets and variables → Actions → TMDB_API_KEY)
   TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+  STASHDB_API_KEY: ${{ secrets.STASHDB_API_KEY }}
   # Тег v1.2.3 → версия 1.2.3, иначе 1.0.<номер сборки> (чтобы установщики обновлялись поверх)
   APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('1.0.{0}', github.run_number) }}
 

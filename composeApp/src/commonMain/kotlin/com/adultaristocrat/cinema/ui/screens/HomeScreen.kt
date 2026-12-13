@@ -211,15 +211,8 @@ fun HomeScreen(state: AppState, route: Route.Tab) {
     val catalog = state.catalogLayout
     if (catalog) LaunchedEffect(model.mode, model.sideGenres == null) { model.loadSideGenres() }
 
-    if (catalog && !ui.isPhone) {
-        // «Каталог» на ТВ, ПК и планшете: разделы и жанры списком слева, фильмы справа
-        Row(Modifier.fillMaxSize()) {
-            CatalogSidebar(state, model)
-            HomeGrid(state, model, sidebar = true, modifier = Modifier.weight(1f).fillMaxHeight())
-        }
-    } else {
-        HomeGrid(state, model, sidebar = false, modifier = Modifier.fillMaxSize())
-    }
+    // «Каталог»: разделы и жанры — в выдвижном меню, название раздела — в верхней панели
+    HomeGrid(state, model, sidebar = catalog, modifier = Modifier.fillMaxSize())
 
     if (model.showFilter) {
         FilterDialog(model.filter, model.facets) { model.applyFilter(it) }
@@ -275,21 +268,6 @@ private fun HomeGrid(state: AppState, model: HomeModel, sidebar: Boolean, modifi
                     )
                 }
             }
-            // «Каталог» на телефоне: жанры лентой под разделами
-            if (!sidebar && catalog) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "genres-row") {
-                    val genres = model.sideGenres.orEmpty()
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                    ) {
-                        item { AAChip("Все жанры", model.filter.genres.isEmpty(), { model.selectGenre(null) }) }
-                        items(genres, key = { "g:$it" }) { g ->
-                            AAChip(g, model.filter.genres == setOf(g), { model.selectGenre(g) })
-                        }
-                    }
-                }
-            }
             // Активный фильтр: что выбрано + кнопка «Сброс» (палец, OK на пульте, левая или правая кнопка мыши)
             if (model.filter.isActive) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "filter-summary") {
@@ -337,7 +315,7 @@ private fun HomeGrid(state: AppState, model: HomeModel, sidebar: Boolean, modifi
                     }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }, key = "title") {
+            if (!sidebar) item(span = { GridItemSpan(maxLineSpan) }, key = "title") {
                 val title = when (val m = model.mode) {
                     HomeMode.Latest -> "Новые поступления"
                     HomeMode.All -> "Все фильмы"
@@ -366,111 +344,5 @@ private fun ResetChip(onReset: () -> Unit) {
         Icon(Icons.Rounded.FilterListOff, null, tint = AA.Text, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text("Сброс", color = AA.Text, style = MaterialTheme.typography.labelLarge)
-    }
-}
-
-/** Боковая панель вида «Каталог»: разделы, фильтр и жанры */
-@Composable
-private fun CatalogSidebar(state: AppState, model: HomeModel) {
-    val ui = LocalUi.current
-    LazyColumn(
-        Modifier
-            .width(if (ui.isTv) 230.dp else 250.dp)
-            .fillMaxHeight()
-            .background(Color(0xE0080808))
-            .border(1.dp, AA.BorderDark),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        item(key = "h-sections") { SideHeader("Разделы") }
-        if (!state.offlineMode) {
-            item(key = "latest") {
-                SideItem("Новые", Icons.Rounded.NewReleases, model.mode == HomeMode.Latest) { model.select(HomeMode.Latest) }
-            }
-            item(key = "all") {
-                SideItem("Все фильмы", Icons.Rounded.Movie, model.mode == HomeMode.All) { model.select(HomeMode.All) }
-            }
-            items(model.views, key = { "v:" + it.id }) { v ->
-                SideItem(v.name ?: "", Icons.Rounded.VideoLibrary, model.mode == HomeMode.Library(v.id)) {
-                    model.select(HomeMode.Library(v.id))
-                }
-            }
-        }
-        if (state.offlineMode && state.offline.hasMovies) {
-            item(key = "offline") {
-                SideItem("Офлайн", Icons.Rounded.FolderShared, model.mode == HomeMode.Offline) { model.select(HomeMode.Offline) }
-            }
-        }
-        item(key = "filter") {
-            val f = model.filter
-            val extra = f.years.isNotEmpty() || f.countries.isNotEmpty() || f.types.isNotEmpty() || f.genres.size > 1
-            SideItem(if (extra) "Фильтр •" else "Фильтр", Icons.Rounded.FilterList, extra) { model.openFilter() }
-        }
-        if (model.filter.isActive) {
-            item(key = "reset") {
-                SideItem("Сбросить фильтр", Icons.Rounded.FilterListOff, false) { model.applyFilter(ItemFilter()) }
-            }
-        }
-        item(key = "h-genres") {
-            Spacer(Modifier.height(8.dp))
-            SideHeader("Жанры")
-        }
-        item(key = "g-all") {
-            SideItem("Все жанры", null, model.filter.genres.isEmpty()) { model.selectGenre(null) }
-        }
-        val genres = model.sideGenres
-        if (genres == null) {
-            item(key = "g-loading") {
-                Text("Загрузка…", color = AA.TextDim, modifier = Modifier.padding(12.dp))
-            }
-        } else {
-            items(genres, key = { "g:$it" }) { g ->
-                SideItem(g, null, model.filter.genres == setOf(g)) { model.selectGenre(g) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SideHeader(text: String) {
-    Text(
-        text.uppercase(),
-        color = AA.TextDim,
-        style = MaterialTheme.typography.labelMedium,
-        modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 4.dp),
-    )
-}
-
-@Composable
-private fun SideItem(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, selected: Boolean, onClick: () -> Unit) {
-    val fv = rememberFocusVisual()
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(
-                when {
-                    selected -> AA.Red
-                    fv.active -> AA.Selector
-                    else -> Color.Transparent
-                }
-            )
-            .border(if (fv.active) 2.dp else 0.dp, if (fv.active) AA.Text else Color.Transparent, shape)
-            .aaClickable(fv, onClick, null)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(icon, null, tint = if (selected) AA.Text else Color(0xCCFFFFFF), modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-        }
-        Text(
-            text,
-            color = if (selected) AA.Text else if (fv.active) AA.RedHover else Color(0xDDFFFFFF),
-            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

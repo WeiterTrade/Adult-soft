@@ -205,6 +205,7 @@ fun DetailScreen(state: AppState, route: Route.Detail) {
     when {
         model.error != null -> com.adultaristocrat.cinema.ui.LoadErrorBox(Modifier.fillMaxSize()) { model.load() }
         item == null -> LoadingBox()
+        state.catalogLayout -> DetailCatalogContent(state, model, item)
         else -> DetailContent(state, model, item)
     }
 }
@@ -347,9 +348,10 @@ private fun TitleBlock(item: BaseItem) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InfoBody(state: AppState, model: DetailModel, item: BaseItem, playFocus: FocusRequester) {
+private fun InfoBody(state: AppState, model: DetailModel, item: BaseItem, playFocus: FocusRequester, catalog: Boolean = false) {
     val api = state.api
     val ui = LocalUi.current
+    if (!catalog) {
 
     // Год, страна (с флагом), жанры. Страну и жанр можно нажать — откроются все такие фильмы.
     val isOffline = item.id.startsWith("off:")
@@ -381,27 +383,7 @@ private fun InfoBody(state: AppState, model: DetailModel, item: BaseItem, playFo
     }
 
     // Кнопки
-    val target = model.playTarget
-    val posMs = (target?.userData?.playbackPositionTicks ?: 0L) / JellyfinApi.TICKS_PER_MS
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (target != null) {
-            val label = buildString {
-                append(if (posMs > 0) "Продолжить" else "Смотреть")
-                if (item.isSeries) target.episodeLabel?.let { append(" $it") }
-                if (posMs > 0) append(" с ${formatTime(posMs)}")
-            }
-            AAButton(
-                label, Icons.Rounded.PlayArrow, { state.navigate(Route.Player(target.id)) },
-                Modifier.focusRequester(playFocus).then(if (ui.isPhone) Modifier.fillMaxWidth() else Modifier),
-            )
-            if (posMs > 0) {
-                AAButton("С начала", Icons.Rounded.Replay, { state.navigate(Route.Player(target.id, fromStart = true)) }, primary = false)
-            }
-        }
-        item.remoteTrailers.firstOrNull { !it.url.isNullOrBlank() }?.let { tr ->
-            AAButton("Трейлер", Icons.Rounded.Slideshow, { state.platform.openUrl(tr.url!!) }, primary = false)
-        }
-    }
+    PlayButtons(state, model, item, playFocus, fill = ui.isPhone)
     Spacer(Modifier.height(10.dp))
 
     // Действия
@@ -411,16 +393,19 @@ private fun InfoBody(state: AppState, model: DetailModel, item: BaseItem, playFo
         val played = item.userData?.played == true
         IconAction(if (played) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline, "Просмотрено", { model.togglePlayed() }, active = played)
     }
+    } // !catalog
 
     // Описание
     val overview = item.overview
     if (!overview.isNullOrBlank()) {
         Spacer(Modifier.height(14.dp))
-        Text("Описание", style = MaterialTheme.typography.titleLarge, color = AA.Text)
-        Spacer(Modifier.height(6.dp))
+        if (!catalog) {
+            Text("Описание", style = MaterialTheme.typography.titleLarge, color = AA.Text)
+            Spacer(Modifier.height(6.dp))
+        }
         // Оригинальное название (или слоган) — перед описанием
         val sub = item.taglines.firstOrNull()?.takeIf { it.isNotBlank() }
-            ?: item.originalTitle?.takeIf { it.isNotBlank() && it != item.name }
+            ?: item.originalTitle?.takeIf { !catalog && it.isNotBlank() && it != item.name }
         sub?.let {
             Text(it, style = MaterialTheme.typography.bodyLarge, color = AA.Text, fontWeight = FontWeight.Bold)
         }
@@ -705,4 +690,220 @@ private fun ZoomButton(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 internal fun discCaption(item: BaseItem): String? {
     val parts = listOfNotNull(item.productionYear?.toString(), item.studios.firstOrNull()?.name?.takeIf { it.isNotBlank() })
     return if (parts.isEmpty()) null else "© " + parts.joinToString(" ")
+}
+
+/** Кнопки «Смотреть / Продолжить», «С начала», «Трейлер» */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlayButtons(state: AppState, model: DetailModel, item: BaseItem, playFocus: FocusRequester, fill: Boolean) {
+    val target = model.playTarget
+    val posMs = (target?.userData?.playbackPositionTicks ?: 0L) / JellyfinApi.TICKS_PER_MS
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (target != null) {
+            val label = buildString {
+                append(if (posMs > 0) "Продолжить" else "Смотреть")
+                if (item.isSeries) target.episodeLabel?.let { append(" $it") }
+                if (posMs > 0) append(" с ${formatTime(posMs)}")
+            }
+            AAButton(
+                label, Icons.Rounded.PlayArrow, { state.navigate(Route.Player(target.id)) },
+                Modifier.focusRequester(playFocus).then(if (fill) Modifier.fillMaxWidth() else Modifier),
+            )
+            if (posMs > 0) {
+                AAButton("С начала", Icons.Rounded.Replay, { state.navigate(Route.Player(target.id, fromStart = true)) }, primary = false)
+            }
+        }
+        item.remoteTrailers.firstOrNull { !it.url.isNullOrBlank() }?.let { tr ->
+            AAButton("Трейлер", Icons.Rounded.Slideshow, { state.platform.openUrl(tr.url!!) }, primary = false)
+        }
+    }
+}
+
+// ---------------- Вид «Каталог» ----------------
+
+/**
+ * Карточка фильма в виде «Каталог»: верхняя панель (назад, название, избранное),
+ * слева обложка и кнопка «Смотреть», справа сведения строками «Год:», «Жанр:», «В ролях:» и описание.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DetailCatalogContent(state: AppState, model: DetailModel, item: BaseItem) {
+    val ui = LocalUi.current
+    val api = state.api
+    val playFocus = remember { FocusRequester() }
+    val title = (if (item.isEpisode) item.seriesName ?: item.name else item.name) ?: ""
+    val original = item.originalTitle?.takeIf { it.isNotBlank() && it != item.name }
+
+    Column(Modifier.fillMaxSize()) {
+        // Верхняя панель
+        Column(Modifier.fillMaxWidth().background(Color(0xF20E0E0E))) {
+            Row(
+                Modifier.fillMaxWidth().height(if (ui.isPhone) 58.dp else 66.dp).padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                com.adultaristocrat.cinema.ui.BarIcon(Icons.Rounded.ArrowBack, "Назад") { state.back() }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title, color = AA.Text, style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    original?.let {
+                        Text(it, color = AA.TextDim, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                val fav = item.userData?.isFavorite == true
+                com.adultaristocrat.cinema.ui.BarIcon(
+                    if (fav) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, "Избранное", active = fav,
+                ) { model.toggleFavorite() }
+                val played = item.userData?.played == true
+                com.adultaristocrat.cinema.ui.BarIcon(
+                    if (played) Icons.Rounded.CheckCircle else Icons.Rounded.CheckCircleOutline, "Просмотрено", active = played,
+                ) { model.togglePlayed() }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(AA.BorderDark))
+        }
+
+        if (ui.isPhone) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp).padding(bottom = 24.dp)) {
+                Row {
+                    FlipPoster(
+                        front = api.posterUrl(item, 900) ?: api.backdropUrl(item, 1000),
+                        back = api.backCoverUrl(item),
+                        title = item.name,
+                        frontFull = api.posterUrl(item, 2400),
+                        backFull = api.backCoverUrl(item, 2400),
+                        disc = api.discUrl(item),
+                        discCaption = discCaption(item),
+                        modifier = Modifier.width(150.dp),
+                    ) {}
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) { CatalogInfoLines(state, item, compact = true) }
+                }
+                Spacer(Modifier.height(12.dp))
+                PlayButtons(state, model, item, playFocus, fill = true)
+                InfoBody(state, model, item, playFocus, catalog = true)
+            }
+        } else {
+            Row(Modifier.fillMaxSize().padding(start = 16.dp, top = 14.dp, end = 16.dp)) {
+                Column(
+                    Modifier.fillMaxWidth(0.28f).fillMaxHeight().padding(end = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    FlipPoster(
+                        front = api.posterUrl(item, 900),
+                        back = api.backCoverUrl(item),
+                        title = item.name,
+                        frontFull = api.posterUrl(item, 2400),
+                        backFull = api.backCoverUrl(item, 2400),
+                        disc = api.discUrl(item),
+                        discCaption = discCaption(item),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {}
+                    Spacer(Modifier.height(14.dp))
+                    PlayButtons(state, model, item, playFocus, fill = true)
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+                    Text(
+                        title, color = AA.Text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                    )
+                    original?.let {
+                        Text(it, color = AA.TextDim, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    CatalogInfoLines(state, item, compact = false)
+                    Spacer(Modifier.height(12.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(AA.BorderDark))
+                    InfoBody(state, model, item, playFocus, catalog = true)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(item.id) {
+        if (ui.isTv) {
+            delay(150)
+            runCatching { playFocus.requestFocus() }
+        }
+    }
+}
+
+/** Сведения строками: «Год: …», «Жанр: …» — жанры, страны и люди нажимаются */
+@Composable
+private fun CatalogInfoLines(state: AppState, item: BaseItem, compact: Boolean) {
+    val isOffline = item.id.startsWith("off:")
+    item.yearLabel?.let { InfoLineText("Год", it, compact) }
+    // Рейтинг из NFO (<mpaa>Adult Рейтинг: 4.7</mpaa>), иначе рейтинг Jellyfin
+    val official = item.officialRating?.trim()?.takeIf { it.isNotEmpty() }
+    if (official != null) {
+        val i = official.lastIndexOf(':')
+        if (i > 0) InfoLineText(official.substring(0, i).trim(), official.substring(i + 1).trim().replace('.', ','), compact)
+        else InfoLineText("Рейтинг", official, compact)
+    } else {
+        item.communityRating?.takeIf { it > 0f }?.let { InfoLineText("Рейтинг", formatRating(it), compact) }
+    }
+    item.runtimeMinutes?.let { InfoLineText("Продолжительность", runtimeText(it), compact) }
+    if (item.isEpisode) item.episodeLabel?.let { InfoLineText("Серия", "$it  ${item.name ?: ""}", compact) }
+    if (item.genres.isNotEmpty()) InfoLineLinks("Жанр", item.genres.take(6).map { g ->
+        g to { state.navigate(Route.Tag(TagKind.GENRE, g, g, isOffline)) }
+    }, compact)
+    if (item.productionLocations.isNotEmpty()) InfoLineLinks("Страна", item.productionLocations.take(3).map { loc ->
+        val ru = Countries.find(loc)?.ru ?: loc
+        ru to { state.navigate(Route.Tag(TagKind.COUNTRY, loc, ru, isOffline)) }
+    }, compact)
+    item.studios.mapNotNull { it.name?.takeIf { n -> n.isNotBlank() } }.takeIf { it.isNotEmpty() }?.let {
+        InfoLineText("Студия", it.take(3).joinToString(", "), compact)
+    }
+    val open: (com.adultaristocrat.cinema.api.PersonDto) -> Unit = { p -> state.navigate(Route.Person(p.id, p.name ?: "")) }
+    val directors = item.people.filter { it.type == "Director" && !it.name.isNullOrBlank() }.take(4)
+    if (directors.isNotEmpty()) InfoLineLinks("Режиссёр", directors.map { p -> p.name!! to { open(p) } }, compact)
+    val actors = item.people.filter { (it.type == "Actor" || it.type == "GuestStar") && !it.name.isNullOrBlank() }.take(12)
+    if (actors.isNotEmpty()) InfoLineLinks("В ролях", actors.map { p -> p.name!! to { open(p) } }, compact)
+}
+
+@Composable
+private fun InfoLineText(label: String, value: String, compact: Boolean) {
+    val style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = AA.Text, fontWeight = FontWeight.Bold))
+            append("$label: ")
+            pop()
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFFC8C8C8)))
+            append(value)
+            pop()
+        },
+        style = style,
+        modifier = Modifier.padding(vertical = 2.dp),
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InfoLineLinks(label: String, values: List<Pair<String, () -> Unit>>, compact: Boolean) {
+    val style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium
+    FlowRow(Modifier.padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("$label: ", color = AA.Text, fontWeight = FontWeight.Bold, style = style)
+        values.forEachIndexed { i, (text, onClick) ->
+            LinkText(if (i < values.lastIndex) "$text," else text, style, onClick)
+            if (i < values.lastIndex) Spacer(Modifier.width(6.dp))
+        }
+    }
+}
+
+/** Нажимаемое слово (жанр, страна, имя): пульт подсвечивает его красным */
+@Composable
+private fun LinkText(text: String, style: androidx.compose.ui.text.TextStyle, onClick: () -> Unit) {
+    val fv = rememberFocusVisual()
+    Text(
+        text,
+        color = if (fv.active) AA.Text else Color(0xFFC8C8C8),
+        style = style,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (fv.active) AA.Red else Color.Transparent)
+            .clickable(interactionSource = fv.interaction, indication = null, onClick = onClick)
+            .padding(horizontal = if (fv.active) 4.dp else 0.dp),
+    )
 }

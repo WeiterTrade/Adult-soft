@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      STASHDB_API_KEY: ${{ secrets.STASHDB_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: Распаковка архива

@@ -138,7 +138,7 @@ private fun LayoutRow(state: AppState) {
     ) {
         Text("Вид главной страницы", color = AA.Text, style = MaterialTheme.typography.titleSmall)
         Text(
-            "«Плитка» — обложки сеткой. «Каталог» — разделы и жанры списком слева, фильмы карточками с обложкой и описанием.",
+            "«Плитка» — как сейчас: панель кнопок сбоку или снизу. «Каталог» — меню ☰ слева с разделами и жанрами, название раздела вверху; на телефоне фильмы списком; в карточке фильма обложка слева, сведения справа.",
             color = AA.TextDim, style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))

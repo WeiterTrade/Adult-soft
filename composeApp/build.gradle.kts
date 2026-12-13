@@ -16,10 +16,15 @@ val appVersionCode: Int = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 // Секреты сборки (ключ TMDB) — из переменной окружения / секрета GitHub, в репозиторий не попадают
 val secretsDir = layout.buildDirectory.dir("generated/secrets/kotlin").get().asFile
 run {
-    val key = (System.getenv("TMDB_API_KEY") ?: "").filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
+    fun secret(name: String) = (System.getenv(name) ?: "").filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
     val f = secretsDir.resolve("com/adultaristocrat/cinema/BuildSecrets.kt")
     f.parentFile.mkdirs()
-    f.writeText("package com.adultaristocrat.cinema\n\ninternal object BuildSecrets {\n    const val TMDB_API_KEY = \"$key\"\n}\n")
+    f.writeText(
+        "package com.adultaristocrat.cinema\n\ninternal object BuildSecrets {\n" +
+            "    const val TMDB_API_KEY = \"${secret("TMDB_API_KEY")}\"\n" +
+            "    const val STASHDB_API_KEY = \"${secret("STASHDB_API_KEY")}\"\n" +
+            "}\n"
+    )
 }
 
 kotlin {

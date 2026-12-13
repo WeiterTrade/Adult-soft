@@ -1,13 +1,6 @@
 package com.adultaristocrat.cinema.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImagePainter
-import coil3.compose.rememberAsyncImagePainter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,7 +27,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -46,21 +38,6 @@ private val ORDER = listOf("Instagram", "X", "TikTok", "OnlyFans", "Fansly", "Te
 
 /** Не соцсети — не показываем (IMDb мог остаться в кэше старых версий) */
 private val HIDDEN = setOf("IMDb")
-
-/** Фирменный фон значка */
-private fun brandBrush(network: String): Brush = when (network) {
-    "Instagram" -> Brush.linearGradient(
-        listOf(Color(0xFFFEDA75), Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF), Color(0xFF4F5BD5)),
-        start = Offset(0f, Float.POSITIVE_INFINITY), end = Offset(Float.POSITIVE_INFINITY, 0f),
-    )
-    "X", "TikTok" -> Brush.linearGradient(listOf(Color.Black, Color.Black))
-    "YouTube" -> Brush.linearGradient(listOf(Color(0xFFFF0000), Color(0xFFFF0000)))
-    "Facebook" -> Brush.linearGradient(listOf(Color(0xFF1877F2), Color(0xFF1877F2)))
-    "Telegram" -> Brush.linearGradient(listOf(Color(0xFF37BBFE), Color(0xFF007DBB)), start = Offset(0f, 0f), end = Offset(0f, Float.POSITIVE_INFINITY))
-    "OnlyFans" -> Brush.linearGradient(listOf(Color(0xFF00AFF0), Color(0xFF00AFF0)))
-    "Fansly" -> Brush.linearGradient(listOf(Color(0xFF2699F7), Color(0xFF2699F7)))
-    else -> Brush.linearGradient(listOf(Color(0xFF4A5A6A), Color(0xFF2E3A46)), start = Offset(0f, 0f), end = Offset(0f, Float.POSITIVE_INFINITY))
-}
 
 /** Ряд круглых значков соцсетей (как на сайтах-каталогах). Нажатие открывает ссылку. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -78,56 +55,27 @@ fun SocialIconRow(links: List<SocialLink>, onOpen: (SocialLink) -> Unit, modifie
     }
 }
 
-/** Домен сети — для её собственного значка (favicon), который отдаёт сам сайт */
-private fun iconDomain(link: SocialLink): String? = when (link.network) {
-    "Instagram" -> "instagram.com"
-    "X" -> "x.com"
-    "TikTok" -> "tiktok.com"
-    "YouTube" -> "youtube.com"
-    "Facebook" -> "facebook.com"
-    "Telegram" -> "telegram.org"
-    "OnlyFans" -> "onlyfans.com"
-    "Fansly" -> "fansly.com"
-    else -> link.url.substringAfter("://", "").substringBefore('/').substringBefore('?').removePrefix("www.").takeIf { it.contains('.') }
-}
-
-/** Официальный значок сайта через сервис значков Google (тот же, что в результатах поиска) */
-private fun iconUrl(link: SocialLink): String? =
-    iconDomain(link)?.let { "https://www.google.com/s2/favicons?domain=$it&sz=128" }
-
+/** Значок в стиле приложения: тёмный круг с красной каймой и белым знаком сети; выбранный — красный */
 @Composable
 private fun SocialIconButton(link: SocialLink, onClick: () -> Unit) {
     val fv = rememberFocusVisual()
-    // Официальный значок загружается из интернета; пока его нет (или нет сети) — рисованный
-    val painter = rememberAsyncImagePainter(iconUrl(link))
-    val painterState by painter.state.collectAsState()
-    val official = painterState is AsyncImagePainter.State.Success &&
-        painter.intrinsicSize.let { it.isSpecified && it.width >= 32f }
     Box(
         Modifier
             .size(46.dp)
-            .border(if (fv.active) 2.dp else 0.dp, if (fv.active) AA.Red else Color.Transparent, CircleShape)
-            .padding(if (fv.active) 3.dp else 0.dp)
             .clip(CircleShape)
-            .then(if (official) Modifier.background(Color.White) else Modifier.background(brandBrush(link.network)))
-            .then(if (!official && (link.network == "X" || link.network == "TikTok")) Modifier.border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier)
+            .background(
+                if (fv.active) Brush.verticalGradient(listOf(AA.RedHover, AA.Red))
+                else Brush.verticalGradient(listOf(Color(0xFF1E1E1E), Color(0xFF0C0C0C)))
+            )
+            .border(if (fv.active) 2.dp else 1.5.dp, if (fv.active) Color.White else AA.Border, CircleShape)
             .clickable(interactionSource = fv.interaction, indication = null, onClick = onClick)
             .semantics { contentDescription = link.network + " " + link.handle },
         contentAlignment = Alignment.Center,
     ) {
         val glyph = Color.White
-        if (official) {
-            Image(painter, null, contentScale = ContentScale.Fit, modifier = Modifier.size(28.dp))
-        } else when (link.network) {
+        when (link.network) {
             "OnlyFans" -> Text("OF", color = glyph, fontSize = 15.sp, fontWeight = FontWeight.Black)
             "Fansly" -> Text("F", color = glyph, fontSize = 19.sp, fontWeight = FontWeight.Black)
-            "TikTok" -> Box(Modifier.fillMaxSize().padding(12.dp)) {
-                Canvas(Modifier.fillMaxSize()) {
-                    translate(-size.width * 0.05f, -size.height * 0.04f) { drawGlyph("TikTok", Color(0xFF25F4EE)) }
-                    translate(size.width * 0.05f, size.height * 0.04f) { drawGlyph("TikTok", Color(0xFFFE2C55)) }
-                    drawGlyph("TikTok", glyph)
-                }
-            }
             else -> Canvas(Modifier.fillMaxSize().padding(12.dp)) { drawGlyph(link.network, glyph) }
         }
     }
@@ -159,10 +107,11 @@ private fun DrawScope.drawGlyph(network: String, c: Color) {
             drawPath(flag, c, style = stroke)
         }
         "YouTube" -> {
+            drawRoundRect(c, p(0.04f, 0.2f), Size(s * 0.92f, s * 0.6f), CornerRadius(s * 0.18f), style = stroke)
             val tri = Path().apply {
-                moveTo(size.width * 0.3f, size.height * 0.2f)
-                lineTo(size.width * 0.84f, size.height * 0.5f)
-                lineTo(size.width * 0.3f, size.height * 0.8f)
+                moveTo(size.width * 0.41f, size.height * 0.36f)
+                lineTo(size.width * 0.65f, size.height * 0.5f)
+                lineTo(size.width * 0.41f, size.height * 0.64f)
                 close()
             }
             drawPath(tri, c)

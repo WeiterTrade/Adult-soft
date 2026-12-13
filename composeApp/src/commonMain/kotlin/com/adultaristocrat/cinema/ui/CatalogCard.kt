@@ -49,7 +49,7 @@ fun CatalogCard(
     val ui = LocalUi.current
     val fv = rememberFocusVisual()
     val shape = RoundedCornerShape(12.dp)
-    val posterW = if (ui.isPhone) 84.dp else if (ui.isTv) 96.dp else 110.dp
+    val posterW = if (ui.isPhone) 72.dp else if (ui.isTv) 96.dp else 110.dp
     val posterH = posterW / AA.POSTER_RATIO
     Row(
         modifier
@@ -127,7 +127,7 @@ fun CatalogCard(
                 )
             }
             val overview = item.overview?.replace(Regex("<[^>]*>"), "")?.trim()
-            if (!overview.isNullOrEmpty()) {
+            if (!overview.isNullOrEmpty() && !ui.isPhone) {
                 Text(
                     overview,
                     color = Color(0xFFC8C8C8), fontSize = if (ui.isPhone) 12.sp else 13.sp,

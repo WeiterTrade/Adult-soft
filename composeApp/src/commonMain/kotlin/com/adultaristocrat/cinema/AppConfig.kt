@@ -37,4 +37,7 @@ object AppConfig {
      * (Settings → Secrets and variables → Actions). В коде и в репозитории ключа нет.
      */
     const val TMDB_API_KEY = BuildSecrets.TMDB_API_KEY
+
+    /** Ключ StashDB (stashdb.org — база актрис, бесплатно после регистрации) — свежие ссылки на соцсети. Секрет GitHub «STASHDB_API_KEY», необязателен. */
+    const val STASHDB_API_KEY = BuildSecrets.STASHDB_API_KEY
 }

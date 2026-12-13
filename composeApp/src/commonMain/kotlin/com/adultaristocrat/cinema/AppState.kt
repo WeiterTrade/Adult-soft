@@ -248,6 +248,17 @@ class AppState(val platform: Platform) {
 
     private fun tabRoute(tab: AppTab): Route.Tab = tabRoutes.getOrPut(tab) { Route.Tab(tab) }
 
+    /** Экран «Главная» (его модель хранит выбранный раздел и фильтр) */
+    fun homeRoute(): Route.Tab {
+        // На старте «Главная» лежит в стеке, но ещё не в списке вкладок — запоминаем её, чтобы модель была одна
+        val inStack = stack.firstOrNull { it is Route.Tab && it.tab == AppTab.HOME } as? Route.Tab
+        if (inStack != null && tabRoutes[AppTab.HOME] == null) tabRoutes[AppTab.HOME] = inStack
+        return tabRoute(AppTab.HOME)
+    }
+
+    /** Вид «Каталог»: открыто ли выдвижное меню */
+    var drawerOpen by mutableStateOf(false)
+
     val current: Route get() = stack.last()
 
     val currentTab: AppTab
@@ -329,6 +340,10 @@ class AppState(val platform: Platform) {
 
     /** @return false, если дальше назад некуда (можно закрывать приложение) */
     fun back(): Boolean {
+        if (drawerOpen) {
+            drawerOpen = false
+            return true
+        }
         if (!loggedIn && !offlineMode) return false
         if (stack.size > 1) {
             val old = stack.removeAt(stack.lastIndex)
