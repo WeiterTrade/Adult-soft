@@ -11,6 +11,8 @@ import com.adultaristocrat.cinema.api.BaseItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /** Фильм в очереди: куда класть (раздел и папки как на сервере) */
 data class DownloadEntry(
@@ -19,6 +21,12 @@ data class DownloadEntry(
     /** Папки внутри раздела, как на сервере: «Серия …/Фильм (2026)» */
     val relDir: String,
 )
+
+@Serializable
+private data class SavedItem(val id: String, val name: String? = null, val path: String? = null, val library: String, val dir: String)
+
+@Serializable
+private data class SavedQueue(val quality: String, val done: Int, val items: List<SavedItem>)
 
 /**
  * Скачивание библиотеки на компьютер в формате офлайн-библиотеки (как у Kodi):
@@ -51,6 +59,12 @@ class LibraryDownloader(private val state: AppState) {
     var lastDestination by mutableStateOf(state.platform.store.get(K_DEST) ?: "")
         private set
 
+    /** Стоит на паузе (очередь сохранена) */
+    var paused by mutableStateOf(false)
+        private set
+    private var queue: List<DownloadEntry> = emptyList()
+    private val json = Json { ignoreUnknownKeys = true }
+
     private var job: Job? = null
 
     val progress: Float
@@ -72,18 +86,29 @@ class LibraryDownloader(private val state: AppState) {
     }
 
     fun start(entries: List<DownloadEntry>, dest: String) {
-        val store = fs ?: return
-        if (running || entries.isEmpty()) return
+        if (fs == null || running || entries.isEmpty()) return
         rememberDestination(dest)
-        running = true
-        finished = false
+        queue = entries
         errors.clear()
         done = 0
         total = entries.size
+        launchQueue(dest)
+    }
+
+    private fun launchQueue(dest: String) {
+        val store = fs ?: return
+        running = true
+        paused = false
+        finished = false
+        val previous = job
         job = state.scope.launch {
+            val me = coroutineContext[Job]
+            previous?.join() // после паузы ждём, пока прежняя загрузка закроет файлы
             val bioDone = HashSet<String>()
             try {
-                for (e in entries) {
+                while (done < queue.size) {
+                    val e = queue[done]
+                    saveQueue(store, dest)
                     current = e.item.name ?: "Фильм"
                     fileDone = 0
                     fileTotal = 0
@@ -97,25 +122,73 @@ class LibraryDownloader(private val state: AppState) {
                     done++
                 }
                 step = "Готово"
-            } catch (c: CancellationException) {
-                step = "Остановлено"
+                store.delete(store.join(dest, QUEUE_FILE))
             } finally {
-                running = false
-                finished = true
-                current = ""
-                speed = ""
+                // Если уже запущена новая загрузка, её состояние не трогаем
+                if (job === me) {
+                    running = false
+                    finished = !paused
+                    speed = ""
+                    if (!paused) current = ""
+                }
             }
         }
     }
 
-    fun cancel() {
+    /** Пауза: всё скачанное остаётся, продолжить можно и после перезапуска программы */
+    fun pause() {
+        if (!running) return
+        paused = true
+        running = false
+        step = "Пауза"
+        speed = ""
         job?.cancel()
+    }
+
+    fun resume() {
+        if (running || !paused || queue.isEmpty()) return
+        launchQueue(lastDestination)
+    }
+
+    fun cancel() {
+        val wasPaused = paused
+        paused = false
+        job?.cancel()
+        step = "Остановлено"
+        fs?.let { runCatching { it.delete(it.join(lastDestination, QUEUE_FILE)) } }
+        if (wasPaused) {
+            finished = true
+            current = ""
+        }
     }
 
     fun reset() {
         if (!running) {
             finished = false
             errors.clear()
+        }
+    }
+
+    /** Незаконченная очередь с прошлого запуска программы — показать как стоящую на паузе */
+    fun restore() {
+        val store = fs ?: return
+        if (running || paused || finished || lastDestination.isBlank()) return
+        val text = runCatching { store.readText(store.join(lastDestination, QUEUE_FILE)) }.getOrNull() ?: return
+        val saved = runCatching { json.decodeFromString(SavedQueue.serializer(), text) }.getOrNull() ?: return
+        if (saved.done !in saved.items.indices) return
+        queue = saved.items.map { DownloadEntry(BaseItem(id = it.id, name = it.name, path = it.path), it.library, it.dir) }
+        done = saved.done
+        total = queue.size
+        updateQuality(com.adultaristocrat.cinema.Quality.of(saved.quality))
+        current = queue[done].item.name ?: "Фильм"
+        step = "Пауза"
+        paused = true
+    }
+
+    private fun saveQueue(store: LocalFileStore, dest: String) {
+        runCatching {
+            val q = SavedQueue(quality.name, done, queue.map { SavedItem(it.item.id, it.item.name, it.item.path, it.libraryName, it.relDir) })
+            store.writeText(store.join(dest, QUEUE_FILE), json.encodeToString(SavedQueue.serializer(), q))
         }
     }
 
@@ -295,6 +368,8 @@ class LibraryDownloader(private val state: AppState) {
 
     companion object {
         private const val K_DEST = "downloadDir"
+        /** Незаконченная очередь — в папке назначения */
+        private const val QUEUE_FILE = ".download-queue.json"
         private const val K_QUALITY = "downloadQuality"
 
         /** Имя файла без запрещённых в Windows символов */

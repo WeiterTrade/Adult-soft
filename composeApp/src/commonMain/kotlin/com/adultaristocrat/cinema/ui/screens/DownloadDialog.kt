@@ -28,6 +28,8 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderShared
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
@@ -86,7 +88,8 @@ fun DownloadDialog(state: AppState, onClose: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(10.dp))
-            if (dl.running || dl.finished) ProgressView(state, onClose) else PickView(state)
+            LaunchedEffect(Unit) { dl.restore() } // недокачанное с прошлого раза
+            if (dl.running || dl.paused || dl.finished) ProgressView(state, onClose) else PickView(state)
         }
     }
 }
@@ -248,11 +251,11 @@ private fun ProgressView(state: AppState, onClose: () -> Unit) {
     val store = state.platform.fileStore
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            if (dl.running) "Скачивание: ${dl.done + 1} из ${dl.total}" else "${dl.step}: ${dl.done} из ${dl.total}",
+            if (dl.running) "Скачивание: ${dl.done + 1} из ${dl.total}" else if (dl.paused) "Пауза: ${dl.done + 1} из ${dl.total}" else "${dl.step}: ${dl.done} из ${dl.total}",
             color = AA.Text, style = MaterialTheme.typography.titleMedium,
         )
         LinearProgressIndicator(progress = { dl.progress }, color = AA.Red, trackColor = AA.SurfaceHigh, modifier = Modifier.fillMaxWidth().height(8.dp))
-        if (dl.running) {
+        if (dl.running || dl.paused) {
             Text(dl.current, color = AA.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val f = if (dl.fileTotal > 0) (dl.fileDone.toFloat() / dl.fileTotal).coerceIn(0f, 1f) else 0f
             LinearProgressIndicator(progress = { f }, color = AA.RedHover, trackColor = AA.SurfaceHigh, modifier = Modifier.fillMaxWidth().height(4.dp))
@@ -261,7 +264,8 @@ private fun ProgressView(state: AppState, onClose: () -> Unit) {
                     (if (dl.speed.isNotBlank()) " · ${dl.speed}" else ""),
                 color = AA.TextDim, style = MaterialTheme.typography.bodySmall,
             )
-            Text("Окно можно закрыть — скачивание продолжится. Прерванное скачивание докачивается с того же места.", color = AA.TextDim, style = MaterialTheme.typography.bodySmall)
+            Text(if (dl.paused) "Скачанное сохранено. Продолжить можно сейчас или после перезапуска программы."
+                else "Окно можно закрыть — скачивание продолжится. Прерванное скачивание докачивается с того же места.", color = AA.TextDim, style = MaterialTheme.typography.bodySmall)
         }
         if (dl.errors.isNotEmpty()) {
             Text("Ошибки (${dl.errors.size}):", color = Color(0xFFFF6B6B))
@@ -270,8 +274,13 @@ private fun ProgressView(state: AppState, onClose: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (dl.running) {
+                AAButton("Пауза", Icons.Rounded.Pause, { dl.pause() })
                 AAButton("Остановить", Icons.Rounded.Stop, { dl.cancel() }, primary = false)
-                AAButton("Свернуть", null, onClose)
+                AAButton("Свернуть", null, onClose, primary = false)
+            } else if (dl.paused) {
+                AAButton("Продолжить", Icons.Rounded.PlayArrow, { dl.resume() })
+                AAButton("Остановить", Icons.Rounded.Stop, { dl.cancel() }, primary = false)
+                AAButton("Закрыть", null, onClose, primary = false)
             } else {
                 val dest = dl.lastDestination
                 val already = state.offline.state.sources.any { it.isLocal && it.localPath == dest }
