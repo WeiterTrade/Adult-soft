@@ -21,9 +21,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import java.util.Locale
@@ -39,7 +43,9 @@ private class ExoControl(
     override val positionMs: Long get() = player.currentPosition
     override val durationMs: Long get() = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
     override val isPlaying: Boolean get() = player.playWhenReady && player.playbackState != Player.STATE_ENDED
-    override val isBuffering: Boolean get() = player.playbackState == Player.STATE_BUFFERING
+    // IDLE при включённом воспроизведении — связь прервалась, плеер сейчас подключится заново
+    override val isBuffering: Boolean
+        get() = player.playbackState == Player.STATE_BUFFERING || (player.playbackState == Player.STATE_IDLE && player.playWhenReady)
 
     override fun togglePause() {
         player.playWhenReady = !player.playWhenReady
@@ -119,11 +125,24 @@ fun AndroidVideoSurface(
         val renderers = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
-        // Короткий стартовый буфер — видео начинается быстрее
+        // Запас как в браузерной версии — минута, и пополняется он постоянно, а не рывками: раньше плеер
+        // ждал, пока останется 15 секунд, а после паузы в сети начинал показ всего с 2 секундами запаса.
+        val memory = (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).memoryClass
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 1_000, 2_000)
+            .setBufferDurationsMs(60_000, 60_000, 2_000, 5_000)
+            .setTargetBufferBytes((memory / 3).coerceIn(32, 128) * 1024 * 1024) // слабым телевизорам — меньше
             .build()
+        // Сервер читает фильм из облака и готовит кусок видео иногда дольше 8 секунд (это предел по умолчанию):
+        // плеер обрывал запрос и начинал сначала. Ждём, как браузер, и повторяем при сбоях связи.
+        val http = DefaultHttpDataSource.Factory()
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(90_000)
+            .setAllowCrossProtocolRedirects(true)
+        val sources = DefaultMediaSourceFactory(context)
+            .setDataSourceFactory(DefaultDataSource.Factory(context, http))
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(5))
         ExoPlayer.Builder(context, renderers)
+            .setMediaSourceFactory(sources)
             .setLoadControl(loadControl)
             // Захват аудиофокуса: музыка и видео в других приложениях ставятся на паузу (как в YouTube, VLC)
             .setAudioAttributes(
@@ -146,9 +165,12 @@ fun AndroidVideoSurface(
     DisposableEffect(player) {
         var reportedTrackProblem = false
         var checkedSeekable = false
+        var retries = 0
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) events.onEnded()
+                if (playbackState == Player.STATE_READY) retries = 0
                 if (playbackState == Player.STATE_READY && !checkedSeekable) {
                     checkedSeekable = true
                     // MKV без индекса (Cues): ExoPlayer при перемотке начинает сначала.
@@ -158,6 +180,13 @@ fun AndroidVideoSurface(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                // Пропала связь — продолжаем с того же места, а не переходим на перекодирование
+                // (оно грузит сервер, а связь не чинит). Коды 2001 и 2002 — обрыв и молчание сети.
+                if (error.errorCode in PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED..PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT && retries < 4) {
+                    retries++
+                    handler.postDelayed({ if (player.playWhenReady) player.prepare() }, 2_000L * retries)
+                    return
+                }
                 events.onError("${error.errorCodeName}: ${error.message ?: ""}")
             }
 
@@ -179,6 +208,7 @@ fun AndroidVideoSurface(
         // Свернули приложение — MainActivity сразу глушит плеер (не ждём перерисовки экрана)
         ActivePlayer.stop = { runCatching { player.pause(); player.stop() } }
         onDispose {
+            handler.removeCallbacksAndMessages(null)
             ActivePlayer.stop = null
             onControl(null)
             player.removeListener(listener)

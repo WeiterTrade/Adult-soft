@@ -195,8 +195,10 @@ fun VlcVideoSurface(
         OtherMedia.pauseAll()
         val startSec = request.startPositionMs / 1000.0
         // input-fast-seek: перемотка к ближайшему ключевому кадру — сцены переключаются быстрее
-        if (startSec > 1) player.media().play(request.url, ":start-time=$startSec", ":input-fast-seek")
-        else player.media().play(request.url, ":input-fast-seek")
+        // Наперёд скачивается до 128 МБ файла вместо 16: на тяжёлых фильмах прежнего запаса хватало секунд на шесть
+        val options = mutableListOf(":input-fast-seek", ":network-caching=5000", ":prefetch-buffer-size=131072")
+        if (startSec > 1) options += ":start-time=$startSec"
+        player.media().play(request.url, *options.toTypedArray())
         onControl(control)
         ActiveVlc.pause = { runCatching { player.controls().setPause(true) } }
         onDispose {
