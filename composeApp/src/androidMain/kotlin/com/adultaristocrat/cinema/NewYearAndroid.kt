@@ -138,6 +138,13 @@ object NewYearAndroid {
 /** Будильник «Новый год», перезагрузка, смена времени или часового пояса */
 class NewYearReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        NewYearAndroid.onTick(context.applicationContext, intent?.action)
+        val app = context.applicationContext
+        if (intent?.action == WeeklyAndroid.ACTION) {
+            WeeklyAndroid.onAlarm(app, goAsync())
+            return
+        }
+        NewYearAndroid.onTick(app, intent?.action)
+        // Перезагрузка, новый часовой пояс, обновление — будильник «Новинки недели» ставим заново
+        WeeklyAndroid.schedule(app)
     }
 }

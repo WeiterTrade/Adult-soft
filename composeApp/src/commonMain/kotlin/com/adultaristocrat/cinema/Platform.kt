@@ -94,6 +94,9 @@ interface Platform {
     /** Android: новогоднее поздравление-уведомление в полночь (разрешение и будильник). На ПК ничего не делает. */
     fun prepareNewYearNotification() {}
 
+    /** Android: разрешение и будильник для уведомления «Новинки недели». На ПК ничего не делает. */
+    fun prepareWeeklyNews() {}
+
     fun openUrl(url: String)
 
     /** Полноэкранный режим для плеера */

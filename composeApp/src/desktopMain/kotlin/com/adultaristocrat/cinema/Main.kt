@@ -149,6 +149,21 @@ fun main() {
                 // Всегда открываемся развёрнутыми на весь экран (без перекрытия панели задач)
                 if (!platform.isMaximized) platform.toggleMaximize()
             }
+            // Новинки недели: воскресенье, 9:00 по местному времени, или при первом открытии после этого
+            LaunchedEffect(Unit) {
+                while (true) {
+                    kotlinx.coroutines.delay(10_000)
+                    if (appState.loggedIn && !appState.offlineMode && !appState.lock.locked && !windowState.isMinimized &&
+                        appState.current !is Route.Player
+                    ) {
+                        val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            WeeklyNews.check(platform.store, appState.lastServer)
+                        }
+                        if (text != null) appState.showToast(text)
+                    }
+                    kotlinx.coroutines.delay(300_000)
+                }
+            }
             val fullscreen = windowState.placement == WindowPlacement.Fullscreen
             Box(
                 Modifier.fillMaxSize().background(Color.Black)

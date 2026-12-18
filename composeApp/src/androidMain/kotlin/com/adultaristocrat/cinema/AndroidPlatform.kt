@@ -67,6 +67,10 @@ class AndroidPlatform(private val activity: Activity) : Platform {
 
     override fun prepareNewYearNotification() = NewYearAndroid.prepare(activity)
 
+    override fun prepareWeeklyNews() {
+        runCatching { WeeklyAndroid.prepare(activity, askAgain = true) }
+    }
+
     /** Вшитые настройки (адрес сервера) — в блоке подписи своего APK */
     override fun embeddedConfig(): String? = ApkPayload.read(java.io.File(activity.applicationInfo.sourceDir))
 

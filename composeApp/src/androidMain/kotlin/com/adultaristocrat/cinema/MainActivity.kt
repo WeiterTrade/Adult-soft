@@ -6,6 +6,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.adultaristocrat.cinema.ui.App
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var appState: AppState
@@ -30,6 +34,19 @@ class MainActivity : ComponentActivity() {
 
         // Новый год: будильник на полночь по местному времени и разрешение на уведомления
         runCatching { platform.prepareNewYearNotification() }
+        // Новинки недели: воскресенье, 9:00 по местному времени
+        runCatching { WeeklyAndroid.prepare(this) }
+    }
+
+    // Уведомления не было (телевизор, нет разрешения) — скажем в самом приложении
+    override fun onResume() {
+        super.onResume()
+        val state = appState
+        state.scope.launch {
+            delay(5_000)
+            if (!state.loggedIn || state.offlineMode || state.lock.locked || state.current is Route.Player) return@launch
+            withContext(Dispatchers.IO) { WeeklyNews.check(state.platform.store, state.lastServer) }?.let { state.showToast(it) }
+        }
     }
 
     // Свернули приложение (кнопка «Домой», «Недавние», выключили экран) —

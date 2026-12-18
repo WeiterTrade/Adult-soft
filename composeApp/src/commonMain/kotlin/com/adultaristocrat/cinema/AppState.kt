@@ -108,6 +108,19 @@ class AppState(val platform: Platform) {
     var autoNextEpisode by mutableStateOf(store.get(K_AUTO_NEXT) != "0")
         private set
 
+    /** Раз в неделю сообщать о новых фильмах (воскресенье, 9:00 по местному времени) — см. WeeklyNews */
+    var weeklyNews by mutableStateOf(store.get("weeklyNews") != "0")
+        private set
+
+    fun updateWeeklyNews(on: Boolean) {
+        weeklyNews = on
+        store.put("weeklyNews", if (on) "1" else "0")
+        if (on) {
+            store.put("weeklyLast", platform.nowMillis().toString())
+            platform.prepareWeeklyNews()
+        }
+    }
+
     val stack = mutableStateListOf<Route>(Route.Tab(AppTab.HOME))
     private val models = HashMap<Any, Any>()
     private val tabRoutes = HashMap<AppTab, Route.Tab>()

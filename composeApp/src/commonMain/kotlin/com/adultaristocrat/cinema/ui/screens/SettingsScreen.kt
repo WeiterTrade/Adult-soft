@@ -88,6 +88,15 @@ fun SettingsScreen(state: AppState) {
             UpdatesRow(state, up)
         }
 
+        if (!state.offlineMode) {
+            SectionTitle("Уведомления")
+            ToggleRow(
+                "Новинки раз в неделю",
+                "По воскресеньям в 9:00 по вашему времени. Без названий, на заблокированном экране не видно.",
+                state.weeklyNews,
+            ) { state.updateWeeklyNews(it) }
+        }
+
         SectionTitle("Пароль на вход")
         AppLockSettings(state)
 
