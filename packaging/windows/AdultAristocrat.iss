@@ -95,39 +95,33 @@ Filename: "{app}\AdultAristocrat.exe"; WorkingDir: "{app}"; Description: "{cm:La
 Filename: "{app}\AdultAristocrat.exe"; WorkingDir: "{app}"; Flags: nowait; Check: WizardSilent
 #endif
 
+[UninstallDelete]
+; создаётся при установке, поэтому сам установщик о нём не знает
+Type: files; Name: "{app}\server.cfg"
+
 [Code]
 // Личный установщик: программа дописывает в конец этого файла настройки (адрес сервера).
 // Формат хвоста: <JSON><длина JSON 8 цифр>AA-SERVER-PAYLD!
 // При установке сохраняем их в {app}\server.cfg — программа прочитает адрес оттуда.
+// Файл читаем целиком через LoadStringFromFile: TFileStream.ReadBuffer в Inno Setup 6.2.2
+// не заполняет AnsiString, и адрес сервера молча терялся.
 function ReadServerPayload(): AnsiString;
 var
-  Stream: TFileStream;
-  Buf: AnsiString;
-  Size: Int64;
-  Len: Integer;
+  Data: AnsiString;
+  Size, Len: Integer;
 begin
   Result := '';
-  try
-    Stream := TFileStream.Create(ExpandConstant('{srcexe}'), fmOpenRead or fmShareDenyNone);
-    try
-      Size := Stream.Size;
-      if Size < 24 then Exit;
-      SetLength(Buf, 24);
-      Stream.Seek(Size - 24, soFromBeginning);
-      Stream.ReadBuffer(Buf, 24);
-      if Copy(Buf, 9, 16) <> 'AA-SERVER-PAYLD!' then Exit;
-      Len := StrToIntDef(Copy(Buf, 1, 8), 0);
-      if (Len <= 0) or (Len > 4000) or (Len > Size - 24) then Exit;
-      SetLength(Buf, Len);
-      Stream.Seek(Size - 24 - Len, soFromBeginning);
-      Stream.ReadBuffer(Buf, Len);
-      Result := Buf;
-    finally
-      Stream.Free;
-    end;
-  except
-    Result := '';
+  if not LoadStringFromFile(ExpandConstant('{srcexe}'), Data) then
+  begin
+    Log('server.cfg: не удалось прочитать установщик');
+    Exit;
   end;
+  Size := Length(Data);
+  if Size < 24 then Exit;
+  if Copy(Data, Size - 15, 16) <> 'AA-SERVER-PAYLD!' then Exit; // общая сборка
+  Len := StrToIntDef(String(Copy(Data, Size - 23, 8)), 0);
+  if (Len <= 0) or (Len > 4000) or (Len > Size - 24) then Exit;
+  Result := Copy(Data, Size - 24 - Len + 1, Len);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

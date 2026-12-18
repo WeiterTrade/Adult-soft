@@ -191,6 +191,22 @@ jobs:
           cd composeApp/build/compose/binaries/main/app
           7z a -tzip "$GITHUB_WORKSPACE/prv/AdultAristocrat-${APP_VERSION#v}-windows-portable-win7.zip" AdultAristocrat > /dev/null
           rm -f AdultAristocrat/server.cfg
+      - name: Проверка, что адрес сервера попадает в установленную программу
+        if: env.JELLYFIN_SERVER != ''
+        shell: pwsh
+        run: |
+          $want = (Get-Content "$env:RUNNER_TEMP\payload.json" -Raw).Trim()
+          foreach ($f in Get-ChildItem prv\*-win10-11-setup.exe) {
+            $dir = Join-Path $env:RUNNER_TEMP "aa-check"
+            $p = Start-Process -FilePath $f.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=`"$dir`"" -PassThru
+            if (-not $p.WaitForExit(300000)) { Write-Error "Установщик завис"; exit 1 }
+            $cfg = Join-Path $dir "server.cfg"
+            if (-not (Test-Path $cfg)) { Write-Error "server.cfg не создан: адрес сервера не вшит"; exit 1 }
+            if ((Get-Content $cfg -Raw).Trim() -ne $want) { Write-Error "server.cfg отличается от настроек сборки"; exit 1 }
+            Write-Host "Адрес сервера на месте"
+            Get-Process AdultAristocrat -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+          exit 0
       - uses: actions/upload-artifact@v4
         if: env.JELLYFIN_SERVER != ''
         with:
