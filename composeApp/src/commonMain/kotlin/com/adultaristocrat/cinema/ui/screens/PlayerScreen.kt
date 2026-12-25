@@ -135,12 +135,14 @@ class PlayerModel(private val state: AppState, private val route: Route.Player) 
         // Первая дорожка — встроенная, оригинальная; остальные добавлены пользователем.
         val origIndex = aud.first().index
         return aud.map { s ->
+            // Тег языка; "und" (не указан) считаем отсутствующим.
+            val code = s.language?.trim()?.takeIf { it.isNotBlank() && !it.equals("und", true) }
             // Язык с большой буквы: по-русски из списка, иначе сырой тег с заглавной.
-            val lang = langRu(s.language)
-                ?: s.language?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+            val lang = langRu(code) ?: code?.replaceFirstChar { it.uppercase() }
             val label = when {
-                // Оригинал: «Оригинал (Английский)» — язык определяется автоматически по тегу.
-                s.index == origIndex -> lang?.let { "Оригинал ($it)" } ?: "Оригинал"
+                // Оригинал: «Оригинал (Английский)». Если язык не указан (und/пусто) —
+                // по умолчанию английский, т.к. материал в основном англоязычный.
+                s.index == origIndex -> "Оригинал (${lang ?: "Английский"})"
                 // Добавленные дорожки: их название как есть.
                 !s.title.isNullOrBlank() -> s.title!!
                 // Название не задано — берём язык (по-русски, иначе тег с большой буквы).
