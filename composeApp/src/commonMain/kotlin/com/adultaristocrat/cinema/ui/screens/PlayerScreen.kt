@@ -16,6 +16,8 @@ import com.adultaristocrat.cinema.PlaybackRequest
 import com.adultaristocrat.cinema.PlayerControl
 import com.adultaristocrat.cinema.PlayerEvents
 import com.adultaristocrat.cinema.Quality
+import com.adultaristocrat.cinema.TrackOption
+import com.adultaristocrat.cinema.api.MediaStream
 import com.adultaristocrat.cinema.ui.PlayerOverlay
 import androidx.compose.runtime.remember
 import com.adultaristocrat.cinema.Route
@@ -45,6 +47,8 @@ class PlayerModel(private val state: AppState, private val route: Route.Player) 
     private var attempt = 0
     private val offline = route.itemId.startsWith("off:")
     private var lastDurMs = 0L
+    private var mediaStreams: List<MediaStream> = emptyList()
+    private var audioIndex = -1 // выбранная звуковая дорожка (абсолютный индекс); -1 — по умолчанию
 
     init { start() }
 
@@ -76,6 +80,8 @@ class PlayerModel(private val state: AppState, private val route: Route.Player) 
                 val source = info.mediaSources.firstOrNull()
                 mediaSourceId = source?.id ?: it.id
                 playSessionId = info.playSessionId
+                mediaStreams = source?.mediaStreams?.takeIf { s -> s.isNotEmpty() }
+                    ?: it.mediaSources.firstOrNull()?.mediaStreams ?: emptyList()
                 val startMs = route.startMs
                     ?: if (route.fromStart) 0L else (it.userData?.playbackPositionTicks ?: 0L) / JellyfinApi.TICKS_PER_MS
                 lastPosMs = startMs
@@ -107,13 +113,50 @@ class PlayerModel(private val state: AppState, private val route: Route.Player) 
         val id = item?.id ?: route.itemId
         return when (mode) {
             Mode.DIRECT -> api.directStreamUrl(id, mediaSourceId, playSessionId)
-            Mode.REMUX -> api.remuxUrl(id, mediaSourceId, playSessionId)
+            Mode.REMUX -> api.remuxUrl(id, mediaSourceId, playSessionId, audioStreamIndex = audioIndex)
             Mode.TRANSCODE -> {
                 val q = state.quality
-                if (q == Quality.ORIGINAL) api.transcodeUrl(id, mediaSourceId, playSessionId)
-                else api.transcodeUrl(id, mediaSourceId, playSessionId, maxBitrate = q.bitrate, maxHeight = q.maxHeight)
+                if (q == Quality.ORIGINAL) api.transcodeUrl(id, mediaSourceId, playSessionId, audioStreamIndex = audioIndex)
+                else api.transcodeUrl(id, mediaSourceId, playSessionId, maxBitrate = q.bitrate, maxHeight = q.maxHeight, audioStreamIndex = audioIndex)
             }
         }
+    }
+
+    /** Список звуковых дорожек из данных сервера (для выбора в приложении, когда в потоке одна). */
+    override fun serverAudioTracks(): List<TrackOption> {
+        if (offline) return emptyList()
+        // В прямом воспроизведении (ПК/прямой режим) файл идёт целиком — дорожки выбирает
+        // сам плеер мгновенно. Серверный список нужен только для HLS, где в потоке одна.
+        if (mode == Mode.DIRECT) return emptyList()
+        val aud = mediaStreams.filter { it.type == "Audio" }
+        if (aud.size < 2) return emptyList() // одна дорожка — выбирать нечего, пусть решает плеер
+        val defIdx = (aud.firstOrNull { it.isDefault } ?: aud.first()).index
+        val cur = if (audioIndex >= 0) audioIndex else defIdx
+        return aud.map { s ->
+            TrackOption(
+                id = s.index.toString(),
+                label = s.displayTitle ?: s.language ?: "Дорожка ${s.index}",
+                selected = s.index == cur,
+            )
+        }
+    }
+
+    /** Выбор дорожки: перезапуск потока с нужной дорожкой, с того же места. */
+    override fun onServerAudio(id: String) {
+        if (offline) return
+        val idx = id.toIntOrNull() ?: return
+        if (idx == audioIndex) return
+        audioIndex = idx
+        if (item != null) {
+            val r = report()
+            state.scope.launch { api.reportStopped(r) }
+            playSessionId = null
+        }
+        // Напрямую (один файл целиком) дорожку сервером не сменить — переходим на HLS.
+        if (mode == Mode.DIRECT) mode = Mode.REMUX
+        val r = request ?: return
+        request = r.copy(url = buildUrl(), startPositionMs = lastPosMs, key = "${route.itemId}-${attempt++}")
+        state.scope.launch { api.reportStart(report()) }
     }
 
     private fun report() = PlaybackReport(

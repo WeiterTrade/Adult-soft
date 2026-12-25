@@ -378,23 +378,25 @@ class JellyfinApi(
      * Нужен, когда файл нельзя перематывать напрямую: перемотка и сцены работают как в браузере.
      * Звук приводится к AAC, если исходный кодек устройство может не потянуть.
      */
-    fun remuxUrl(itemId: String, mediaSourceId: String?, playSessionId: String?): String =
+    fun remuxUrl(itemId: String, mediaSourceId: String?, playSessionId: String?, audioStreamIndex: Int = -1): String =
         "$baseUrl/Videos/$itemId/master.m3u8?VideoCodec=h264,hevc,vp9,av1&AudioCodec=aac,mp3,opus,flac" +
             "&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true&SegmentContainer=mp4&SegmentLength=3&MinSegments=1" +
             "&TranscodingMaxAudioChannels=6&MaxAudioChannels=6&MaxStreamingBitrate=200000000" +
+            (if (audioStreamIndex >= 0) "&AudioStreamIndex=$audioStreamIndex" else "") +
             q("MediaSourceId", mediaSourceId) + q("PlaySessionId", playSessionId) +
             q("DeviceId", deviceId) + q("api_key", token)
 
     /** HLS с перекодированием в H.264 + AAC (если устройство не тянет оригинал) */
     fun transcodeUrl(
         itemId: String, mediaSourceId: String?, playSessionId: String?,
-        maxBitrate: Int = 20_000_000, maxHeight: Int = 0,
+        maxBitrate: Int = 20_000_000, maxHeight: Int = 0, audioStreamIndex: Int = -1,
     ): String =
         "$baseUrl/Videos/$itemId/master.m3u8?VideoCodec=h264&AudioCodec=aac,mp3" +
             "&MaxAudioChannels=2&TranscodingMaxAudioChannels=2" +
             "&AudioBitrate=${if (maxBitrate in 1..1_000_000) 96000 else 192000}" +
             (if (maxHeight > 0) "&MaxHeight=$maxHeight&MaxWidth=${maxHeight * 16 / 9 + 1}" else "") +
             "&VideoBitrate=$maxBitrate&MaxStreamingBitrate=$maxBitrate&SegmentContainer=ts&BreakOnNonKeyFrames=true" +
+            (if (audioStreamIndex >= 0) "&AudioStreamIndex=$audioStreamIndex" else "") +
             q("MediaSourceId", mediaSourceId) + q("PlaySessionId", playSessionId) +
             q("DeviceId", deviceId) + q("api_key", token)
 

@@ -526,7 +526,11 @@ fun PlayerOverlay(
 
         if (panel == Panel.AUDIO || panel == Panel.SUBS) {
             val c = control
+            // Для звука сперва берём дорожки из данных сервера (когда в потоке одна дорожка);
+            // если их нет — обычный выбор из плеера.
+            val srvAudio = if (panel == Panel.AUDIO) events.serverAudioTracks() else emptyList()
             val options = when {
+                srvAudio.isNotEmpty() -> srvAudio
                 c == null -> emptyList()
                 panel == Panel.AUDIO -> c.audioTracks()
                 else -> c.subtitleTracks()
@@ -536,7 +540,11 @@ fun PlayerOverlay(
                 options = options,
                 modifier = Modifier.align(Alignment.CenterEnd),
             ) { opt ->
-                if (panel == Panel.AUDIO) c?.selectAudio(opt.id) else c?.selectSubtitle(opt.id)
+                when {
+                    panel == Panel.AUDIO && srvAudio.isNotEmpty() -> events.onServerAudio(opt.id)
+                    panel == Panel.AUDIO -> c?.selectAudio(opt.id)
+                    else -> c?.selectSubtitle(opt.id)
+                }
                 panel = Panel.NONE
                 activity()
             }
