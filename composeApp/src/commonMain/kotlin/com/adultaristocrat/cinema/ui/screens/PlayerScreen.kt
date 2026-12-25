@@ -133,9 +133,14 @@ class PlayerModel(private val state: AppState, private val route: Route.Player) 
         val defIdx = (aud.firstOrNull { it.isDefault } ?: aud.first()).index
         val cur = if (audioIndex >= 0) audioIndex else defIdx
         return aud.map { s ->
+            // Чистая подпись: если у дорожки есть название — только название;
+            // иначе тег языка (eng, rus...); без кодека, каналов и прочего.
+            val name = s.title?.takeIf { it.isNotBlank() }
+                ?: s.language?.takeIf { it.isNotBlank() }
+                ?: "Дорожка ${s.index}"
             TrackOption(
                 id = s.index.toString(),
-                label = s.displayTitle ?: s.language ?: "Дорожка ${s.index}",
+                label = name,
                 selected = s.index == cur,
             )
         }
