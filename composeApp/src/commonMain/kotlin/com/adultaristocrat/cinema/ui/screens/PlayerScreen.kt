@@ -132,18 +132,56 @@ class PlayerModel(private val state: AppState, private val route: Route.Player) 
         if (aud.size < 2) return emptyList() // одна дорожка — выбирать нечего, пусть решает плеер
         val defIdx = (aud.firstOrNull { it.isDefault } ?: aud.first()).index
         val cur = if (audioIndex >= 0) audioIndex else defIdx
+        // Первая дорожка — встроенная, оригинальная; остальные добавлены пользователем.
+        val origIndex = aud.first().index
         return aud.map { s ->
-            // Чистая подпись: если у дорожки есть название — только название;
-            // иначе тег языка (eng, rus...); без кодека, каналов и прочего.
-            val name = s.title?.takeIf { it.isNotBlank() }
-                ?: s.language?.takeIf { it.isNotBlank() }
-                ?: "Дорожка ${s.index}"
+            // Язык с большой буквы: по-русски из списка, иначе сырой тег с заглавной.
+            val lang = langRu(s.language)
+                ?: s.language?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+            val label = when {
+                // Оригинал: «Оригинал (Английский)» — язык определяется автоматически по тегу.
+                s.index == origIndex -> lang?.let { "Оригинал ($it)" } ?: "Оригинал"
+                // Добавленные дорожки: их название как есть.
+                !s.title.isNullOrBlank() -> s.title!!
+                // Название не задано — берём язык (по-русски, иначе тег с большой буквы).
+                else -> lang ?: "Дорожка ${s.index}"
+            }
             TrackOption(
                 id = s.index.toString(),
-                label = name,
+                label = label,
                 selected = s.index == cur,
             )
         }
+    }
+
+    /** Код языка дорожки (eng, ru, fra...) -> название на русском; null — если неизвестно/пусто. */
+    private fun langRu(code: String?): String? = when (code?.trim()?.lowercase()) {
+        "en", "eng" -> "Английский"
+        "ru", "rus" -> "Русский"
+        "fr", "fra", "fre" -> "Французский"
+        "de", "ger", "deu" -> "Немецкий"
+        "es", "spa" -> "Испанский"
+        "it", "ita" -> "Итальянский"
+        "pt", "por" -> "Португальский"
+        "pl", "pol" -> "Польский"
+        "uk", "ukr" -> "Украинский"
+        "ja", "jpn" -> "Японский"
+        "zh", "chi", "zho" -> "Китайский"
+        "ko", "kor" -> "Корейский"
+        "tr", "tur" -> "Турецкий"
+        "ar", "ara" -> "Арабский"
+        "hi", "hin" -> "Хинди"
+        "nl", "dut", "nld" -> "Нидерландский"
+        "sv", "swe" -> "Шведский"
+        "cs", "cze", "ces" -> "Чешский"
+        "ro", "rum", "ron" -> "Румынский"
+        "hu", "hun" -> "Венгерский"
+        "el", "gre", "ell" -> "Греческий"
+        "th", "tha" -> "Тайский"
+        "vi", "vie" -> "Вьетнамский"
+        "he", "heb" -> "Иврит"
+        "fa", "per", "fas" -> "Персидский"
+        else -> null
     }
 
     /** Выбор дорожки: перезапуск потока с нужной дорожкой, с того же места. */
