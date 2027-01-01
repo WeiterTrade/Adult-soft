@@ -53,6 +53,16 @@ class DesktopUpdateHooks : UpdateHooks {
 
     override val personalNeedsDownload = true
 
+    /** Windows: настройки в конце установщика. На Linux их хранит сама программа в настройках пользователя */
+    override fun embed(file: File, payload: String) {
+        if (isWindows) appendPayload(file, payload)
+    }
+
+    private fun appendPayload(installer: File, payload: String) {
+        val data = payload.toByteArray(Charsets.UTF_8)
+        installer.appendBytes(data + data.size.toString().padStart(8, '0').toByteArray() + "AA-SERVER-PAYLD!".toByteArray())
+    }
+
     // ---------------- Установка ----------------
 
     override fun installFile(file: File) {
@@ -120,8 +130,7 @@ class DesktopUpdateHooks : UpdateHooks {
             // Установщик + настройки в конце файла; при установке он запишет их в server.cfg
             val out = File(desk, "AdultAristocrat-$t-${if (isWin7) "win7" else "win10-11"}-setup.exe")
             src.copyTo(out, overwrite = true)
-            val data = payload.toByteArray(Charsets.UTF_8)
-            out.appendBytes(data + data.size.toString().padStart(8, '0').toByteArray() + "AA-SERVER-PAYLD!".toByteArray())
+            appendPayload(out, payload)
             return out.absolutePath
         }
         val tmp = File(workDir, "personal-" + System.currentTimeMillis()).apply { mkdirs() }

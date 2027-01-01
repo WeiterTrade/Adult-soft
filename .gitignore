@@ -9,3 +9,5 @@ local.properties
 captures/
 composeApp/desktopResources/windows/vlc/
 composeApp/desktopResources/common/server.cfg
+*.jks
+*.keystore

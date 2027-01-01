@@ -15,19 +15,9 @@ android {
         versionName = "1.0"
     }
 
-    signingConfigs {
-        create("release") {
-            storeFile = rootProject.file("composeApp/keystore/release.jks")
-            storePassword = "aristocrat"
-            keyAlias = "aa"
-            keyPassword = "aristocrat"
-        }
-    }
+    // Подписывает scripts/sign-apk.sh, как и основное приложение
     buildTypes {
-        getByName("release") {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
-        }
+        getByName("release") { isMinifyEnabled = false }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

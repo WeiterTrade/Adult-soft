@@ -282,15 +282,14 @@ Linux — `server.cfg` в ресурсах пакета). Пересобират
 | `JELLYFIN_SERVER` | Адрес вашего сервера — тогда кроме общей сборки делается приватная, «привязанная» к нему |
 | `RELEASES_REPO` | Приватный репозиторий для приватных сборок, `владелец/имя` |
 | `RELEASES_TOKEN` | Ключ GitHub с правом **записи** в `RELEASES_REPO` (им CI выкладывает файлы) |
-| `UPDATE_TOKEN` | Ключ GitHub **только на чтение** `RELEASES_REPO` (его использует приложение для обновлений) |
-| `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | Свой ключ подписи APK |
+| `ANDROID_SIGNING` | Ключи подписи APK одной строкой, состав описан в `scripts/sign-apk.sh`. Без него выпуск из `main` не собирается |
 | `TMDB_API_KEY`, `STASHDB_API_KEY` | Соцсети актрис (необязательно) |
 
 ### 🔄 Автообновление
 
-Приложение раз в 6 часов проверяет выпуск `latest` (общая сборка — в этом репозитории,
-приватная — в `RELEASES_REPO`), само скачивает новую версию и предлагает «Установить»:
+Приложение раз в 6 часов проверяет выпуск `latest` в этом репозитории, само скачивает новую версию и предлагает «Установить»:
 Android — системное окно установки, Windows — тихая установка и перезапуск, Linux — окно ввода пароля.
+Приватная сборка обновляется отсюда же: ключ GitHub ей не нужен, адрес своего сервера она помнит сама.
 
 > [!IMPORTANT]
 > **Никогда не вписывайте в код API-ключ Jellyfin.** Ключ даёт права администратора, а из APK
@@ -317,13 +316,9 @@ Android — системное окно установки, Windows — тиха
 | GUID установщика | `AppId` в `.iss` и `upgradeUuid` в `build.gradle.kts` — сгенерируйте свой |
 
 > [!CAUTION]
-> **Ключ подписи Android.** В `composeApp/keystore/release.jks` лежит тестовый ключ с паролями
-> в `build.gradle.kts`. Для своей сборки создайте собственный ключ:
-> ```bash
-> keytool -genkeypair -v -keystore composeApp/keystore/release.jks -alias aa \
->   -keyalg RSA -keysize 2048 -validity 10000
-> ```
-> и поменяйте пароли в блоке `signingConfigs`. Пароли лучше хранить в секретах GitHub, а не в коде.
+> **Ключ подписи Android.** В репозитории его нет, он хранится в секрете `ANDROID_SIGNING`.
+> Android 9 и новее проверяет новый ключ. Старый остаётся в связке только ради Android 5–8, где ключ сменить нельзя.
+> Сохраните копию секрета в надёжном месте: без него обновления не встанут поверх установленной программы.
 
 ### 🏗 Сборка
 
@@ -338,7 +333,7 @@ Android — системное окно установки, Windows — тиха
 # шрифты интерфейса (один раз)
 bash scripts/fetch-assets.sh
 
-# Android / Android TV → composeApp/build/outputs/apk/release/
+# Android / Android TV → composeApp/build/outputs/apk/release/ (без подписи, дальше scripts/sign-apk.sh)
 ./gradlew :composeApp:assembleRelease
 
 # Запуск на ПК без установки (нужен VLC 3 x64)

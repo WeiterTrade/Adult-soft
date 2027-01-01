@@ -1,6 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.util.Base64
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -92,38 +91,10 @@ android {
         versionName = appVersion
     }
 
-    // Постоянный ключ подписи, чтобы новые версии ставились поверх старых.
-    // Для публичного распространения замените ключ и пароли (см. README).
-    signingConfigs {
-        create("release") {
-            // Ключ подписи берётся из секретов GitHub (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD),
-            // чтобы его не было в открытом репозитории. Если секретов нет — из файла keystore/release.jks (как раньше).
-            val b64 = System.getenv("KEYSTORE_BASE64").orEmpty().filter { !it.isWhitespace() }
-            if (b64.isNotEmpty()) {
-                val ks = layout.buildDirectory.file("keystore/release.jks").get().asFile
-                ks.parentFile.mkdirs()
-                ks.writeBytes(Base64.getDecoder().decode(b64))
-                storeFile = ks
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
-                keyAlias = System.getenv("KEY_ALIAS") ?: "aa"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD") ?: ""
-            } else {
-                storeFile = file("keystore/release.jks")
-                storePassword = "aristocrat"
-                keyAlias = "aa"
-                keyPassword = "aristocrat"
-            }
-        }
-    }
-
+    // Готовый APK подписывает scripts/sign-apk.sh ключами из секрета GitHub: в репозитории ключей нет.
+    // Сборка release без этого шага получается неподписанной, debug подписывается обычным отладочным ключом.
     buildTypes {
-        getByName("release") {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
-        }
-        getByName("debug") {
-            signingConfig = signingConfigs.getByName("release")
-        }
+        getByName("release") { isMinifyEnabled = false }
     }
 
     compileOptions {

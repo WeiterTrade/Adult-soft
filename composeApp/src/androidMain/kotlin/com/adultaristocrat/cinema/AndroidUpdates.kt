@@ -31,6 +31,13 @@ class AndroidUpdateHooks(private val activity: Activity) : UpdateHooks {
 
     override val personalNeedsDownload = false
 
+    override fun embed(file: File, payload: String) {
+        val tmp = File(workDir, "embed.apk")
+        ApkPayload.write(file, tmp, payload)
+        file.delete()
+        if (!tmp.renameTo(file)) error("не удалось сохранить файл")
+    }
+
     override fun installFile(file: File) {
         if (Build.VERSION.SDK_INT >= 26 && !activity.packageManager.canRequestPackageInstalls()) {
             activity.startActivity(

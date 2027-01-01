@@ -34,10 +34,12 @@ interface UpdateHooks {
     val personalNeedsDownload: Boolean
     /** Какой файл релиза взять за основу личного установщика */
     fun personalMatches(assetName: String): Boolean = matches(assetName)
+    /** Вложить адрес сервера в скачанное обновление: в общем выпуске его нет */
+    fun embed(file: File, payload: String) {}
 }
 
 /**
- * Автообновление через выпуск «latest» на GitHub (обычный или приватный репозиторий с ключом «только чтение»).
+ * Автообновление через выпуск «latest» на GitHub открытого репозитория, без ключей.
  * Версия — из названия выпуска («Сборка 1.0.123»).
  */
 class JvmUpdater(
@@ -58,7 +60,6 @@ class JvmUpdater(
     private var busy = false
 
     private val repo get() = ServerConfig.updateRepo
-    private val token get() = ServerConfig.updateToken
 
     init {
         // Первая проверка через полминуты после запуска, дальше — раз в 6 часов
@@ -102,6 +103,9 @@ class JvmUpdater(
                 status = UpdateStatus.Downloading(rel.version, 0)
                 withContext(Dispatchers.IO) {
                     download(asset, file) { p -> scope.launch { status = UpdateStatus.Downloading(rel.version, p) } }
+                }
+                if (!ServerConfig.isPublicBuild) {
+                    withContext(Dispatchers.IO) { hooks.embed(file, ServerConfig.personalPayload(ServerConfig.lockedServer)) }
                 }
                 readyFile = file
                 status = UpdateStatus.Ready(rel.version)
@@ -155,23 +159,21 @@ class JvmUpdater(
 
     // ---------------- GitHub ----------------
 
-    private fun open(url: String, accept: String, auth: Boolean): HttpURLConnection =
+    private fun open(url: String, accept: String): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = false
             connectTimeout = 20_000
             readTimeout = 60_000
             setRequestProperty("Accept", accept)
             setRequestProperty("User-Agent", "AdultAristocrat-Updater")
-            if (auth && token.isNotBlank()) setRequestProperty("Authorization", "Bearer $token")
         }
 
     private fun latestRelease(): Release? {
-        val c = open("https://api.github.com/repos/$repo/releases/tags/latest", "application/vnd.github+json", true)
+        val c = open("https://api.github.com/repos/$repo/releases/tags/latest", "application/vnd.github+json")
         try {
             val code = c.responseCode
             lastError = when (code) {
                 200 -> null
-                401 -> "ключ обновлений недействителен или истёк (401)"
                 403 -> "GitHub ограничил доступ (403), попробуйте позже"
                 404 -> "нет доступа к $repo или в нём нет выпуска latest (404)"
                 else -> "GitHub ответил $code"
@@ -194,15 +196,15 @@ class JvmUpdater(
         }
     }
 
-    /** Скачивание файла выпуска: сначала API (с ключом), затем переход на хранилище GitHub уже без ключа */
+    /** Скачивание файла выпуска: API перенаправляет на хранилище GitHub */
     private fun download(asset: Asset, dst: File, progress: (Int) -> Unit) {
         dst.parentFile?.mkdirs()
-        var c = open(asset.url, "application/octet-stream", true)
+        var c = open(asset.url, "application/octet-stream")
         var hops = 0
         while (c.responseCode in 300..399 && hops < 5) {
             val loc = c.getHeaderField("Location") ?: break
             c.disconnect()
-            c = open(loc, "application/octet-stream", false)
+            c = open(loc, "application/octet-stream")
             hops++
         }
         try {

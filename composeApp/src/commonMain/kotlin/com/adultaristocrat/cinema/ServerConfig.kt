@@ -16,7 +16,7 @@ data class EmbeddedConfig(
     val server: String = "",
     /** Репозиторий с обновлениями (owner/repo). Пусто — релизы этого же репозитория */
     val updateRepo: String = "",
-    /** Ключ «только чтение» для приватного репозитория обновлений */
+    /** Только чтобы узнать настройки старых сборок (до 1.0.97): в них был ключ GitHub. Больше не используется и не пишется */
     val updateToken: String = "",
 )
 
@@ -28,27 +28,29 @@ object ServerConfig {
         private set
     var updateRepo: String = BuildSecrets.PUBLIC_UPDATE_REPO
         private set
-    var updateToken: String = ""
-        private set
 
     /** Сборка без вшитого сервера — человек вводит адрес сам и может создать свой установщик */
     val isPublicBuild: Boolean get() = lockedServer.isBlank()
 
     fun load(platform: Platform) {
+        val stored = platform.store.get(K_EMBEDDED)
         val raw = runCatching { platform.embeddedConfig() }.getOrNull()?.takeIf { it.isNotBlank() }
-            ?: platform.store.get(K_EMBEDDED)
+            ?: stored
         val cfg = raw?.let { runCatching { json.decodeFromString(EmbeddedConfig.serializer(), it.trim()) }.getOrNull() }
             ?: return
-        if (raw != platform.store.get(K_EMBEDDED)) platform.store.put(K_EMBEDDED, raw.trim())
         lockedServer = cfg.server.trim().trimEnd('/')
-        if (cfg.updateRepo.isNotBlank()) updateRepo = cfg.updateRepo.trim()
-        updateToken = cfg.updateToken.trim()
+        // Репозиторий с ключом закрытый, без ключа он недоступен: такие сборки переходят на открытый выпуск
+        val repo = cfg.updateRepo.trim().takeIf { cfg.updateToken.isBlank() }.orEmpty()
+        if (repo.isNotBlank()) updateRepo = repo
+        // Запоминаем уже без ключа, заодно стираем его из настроек, сохранённых старой версией
+        val clean = json.encodeToString(EmbeddedConfig.serializer(), EmbeddedConfig(lockedServer, repo))
+        if (clean != stored) platform.store.put(K_EMBEDDED, clean)
     }
 
     /** Настройки для личного установщика: адрес сервера человека + обновления из того же места, что и сейчас */
     fun personalPayload(server: String): String = json.encodeToString(
         EmbeddedConfig.serializer(),
-        EmbeddedConfig(server = server.trim().trimEnd('/'), updateRepo = updateRepo, updateToken = updateToken),
+        EmbeddedConfig(server = server.trim().trimEnd('/'), updateRepo = updateRepo),
     )
 }
 
